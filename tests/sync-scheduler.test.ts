@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("../src/store", () => ({ db: {}, load: mocks.load }));
 vi.mock("../src/cloud-sync", () => ({ syncCloud: mocks.sync }));
-vi.mock("../src/cloud-provider", () => ({ hasCloudAccess: mocks.access }));
+vi.mock("../src/cloud-provider", () => ({ canSyncCloud: mocks.access }));
 import { startCloudScheduler } from "../src/sync-scheduler";
 import { DriveError } from "../src/drive";
 let stop: (() => void) | undefined;

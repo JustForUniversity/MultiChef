@@ -20,7 +20,7 @@ export class DropboxTransport implements CloudTransport {
   readonly provider = "dropbox" as const;
   readonly folderMimeType = FOLDER_MIME;
   constructor(
-    private token: () => string,
+    private token: () => string | Promise<string>,
     private request: typeof fetch = (...args) => globalThis.fetch(...args),
   ) {}
   private folder(id: string) {
@@ -42,7 +42,7 @@ export class DropboxTransport implements CloudTransport {
     body: unknown,
     content?: { bytes: Uint8Array; arg: unknown },
   ): Promise<Response> {
-    const token = this.token();
+    const token = await this.token();
     if (!token)
       throw new DropboxError(
         401,
@@ -162,7 +162,7 @@ export class DropboxTransport implements CloudTransport {
     return [...unique.values()];
   }
   private async download(path: string, maxBytes: number) {
-    const token = this.token();
+    const token = await this.token();
     if (!token)
       throw new DropboxError(
         401,

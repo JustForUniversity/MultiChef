@@ -1,6 +1,6 @@
 import { db, load } from "./store";
 import { syncCloud } from "./cloud-sync";
-import { hasCloudAccess } from "./cloud-provider";
+import { canSyncCloud } from "./cloud-provider";
 import { CloudError } from "./cloud-transport";
 // Foreground only. Correctness never depends on background jobs or a final unload request.
 export function startCloudScheduler() {
@@ -16,22 +16,20 @@ export function startCloudScheduler() {
         void run();
       }, ms);
   };
+  const active = () =>
+    document.visibilityState !== "hidden" && navigator.onLine;
   const run = async () => {
-    if (
-      stopped ||
-      running ||
-      document.visibilityState === "hidden" ||
-      !navigator.onLine
-    )
-      return;
+    if (stopped || running || !active()) return;
     if (Date.now() < notBefore) {
       schedule(notBefore - Date.now());
       return;
     }
     const s = await load(db).catch(() => undefined);
-    if (!s?.cloud || !hasCloudAccess(s.cloud.provider || "drive")) return;
+    if (!s?.cloud || stopped || running || !active()) return;
     running = true;
     try {
+      if (!(await canSyncCloud(s.cloud.provider || "drive"))) return;
+      if (stopped || !active()) return;
       await syncCloud();
       delay = 1500;
       notBefore = 0;
@@ -52,6 +50,7 @@ export function startCloudScheduler() {
     if ((event as CustomEvent).detail?.syncNeeded) schedule();
   };
   window.addEventListener("online", foreground);
+  window.addEventListener("multichef-dropbox-authorized", foreground);
   window.addEventListener("multichef-saved", saved);
   document.addEventListener("visibilitychange", foreground);
   const heartbeat = setInterval(() => schedule(), 60000);
@@ -61,6 +60,7 @@ export function startCloudScheduler() {
     clearTimeout(timer);
     clearInterval(heartbeat);
     window.removeEventListener("online", foreground);
+    window.removeEventListener("multichef-dropbox-authorized", foreground);
     window.removeEventListener("multichef-saved", saved);
     document.removeEventListener("visibilitychange", foreground);
   };

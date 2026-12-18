@@ -3,7 +3,9 @@ import {
   beginDropboxLogin,
   hasDropboxAccess,
   forgetDropboxAccess,
-  dropboxAccessToken,
+  dropboxToken,
+  prepareDropboxAccess,
+  hasSavedDropboxAccess,
 } from "./dropbox-auth";
 import { DropboxTransport } from "./dropbox";
 import type { CloudFolder } from "./cloud-transport";
@@ -29,18 +31,44 @@ const configuredKey = () => {
 export function DropboxPanel({ root, busy, run }: Props) {
   const [appKey, setAppKey] = useState(configuredKey),
     [authorized, setAuthorized] = useState(hasDropboxAccess),
+    [remembered, setRemembered] = useState(false),
     [folders, setFolders] = useState<CloudFolder[]>(),
     [folder, setFolder] = useState(""),
     [email, setEmail] = useState("");
   useEffect(() => {
-    const timer = setInterval(() => setAuthorized(hasDropboxAccess()), 10000);
-    return () => clearInterval(timer);
+    let stopped = false;
+    const update = async () => {
+      const saved = await hasSavedDropboxAccess().catch(() => false);
+      if (!stopped) {
+        setAuthorized(hasDropboxAccess());
+        setRemembered(saved);
+      }
+    };
+    const restore = () => {
+      void prepareDropboxAccess()
+        .catch(() => {})
+        .finally(() => {
+          void update();
+        });
+    };
+    restore();
+    window.addEventListener("multichef-dropbox-authorized", update);
+    window.addEventListener("online", restore);
+    const timer = setInterval(() => {
+      void update();
+    }, 10000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      window.removeEventListener("multichef-dropbox-authorized", update);
+      window.removeEventListener("online", restore);
+    };
   }, []);
   const discover = async () => {
-    const t = new DropboxTransport(dropboxAccessToken),
+    const t = new DropboxTransport(dropboxToken),
       account = await t.account();
     if (root.cloud && root.cloud.accountId !== account.id) {
-      forgetDropboxAccess();
+      await forgetDropboxAccess();
       setAuthorized(false);
       throw Error(
         "Выбран другой аккаунт Dropbox. Подключите аккаунт этой библиотеки.",
@@ -88,6 +116,16 @@ export function DropboxPanel({ root, busy, run }: Props) {
             </p>
           )}
         </>
+      )}
+      <p className="caption">
+        Подключение запоминается на этом устройстве. Доступ и синхронизация
+        возобновляются автоматически при наличии сети. После отзыва доступа
+        потребуется повторный вход.
+      </p>
+      {remembered && !authorized && (
+        <p role="status">
+          Подключение сохранено; доступ обновится при наличии сети.
+        </p>
       )}
       {!authorized && (
         <>
@@ -158,7 +196,7 @@ export function DropboxPanel({ root, busy, run }: Props) {
                       onClick={() =>
                         void run(async () => {
                           await attachCloud(
-                            new DropboxTransport(dropboxAccessToken),
+                            new DropboxTransport(dropboxToken),
                             folders.find((f) => f.id === folder),
                           );
                           await syncCloud();
@@ -178,7 +216,7 @@ export function DropboxPanel({ root, busy, run }: Props) {
                         )
                           void run(async () => {
                             await attachCloud(
-                              new DropboxTransport(dropboxAccessToken),
+                              new DropboxTransport(dropboxToken),
                             );
                             await syncCloud();
                           });
@@ -218,7 +256,7 @@ export function DropboxPanel({ root, busy, run }: Props) {
             )
               void run(async () => {
                 await detachCloud();
-                forgetDropboxAccess();
+                await forgetDropboxAccess();
                 setAuthorized(false);
                 setFolders(undefined);
               });
@@ -230,7 +268,8 @@ export function DropboxPanel({ root, busy, run }: Props) {
       <p className="caption">
         Доступ ограничен папкой приложения Dropbox. Обычные личные файлы
         аккаунта не запрашиваются. Независимый ZIP нужен и при работающей
-        синхронизации.
+        синхронизации. Сохранённое разрешение доступа остаётся на устройстве и
+        не входит в ZIP. При отключении Dropbox оно удаляется.
       </p>
     </section>
   );

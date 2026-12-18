@@ -318,6 +318,54 @@ test("production shell opens offline, recovers draft, and fits mobile viewport",
   page.once("dialog", (d) => d.accept());
   await page.reload();
   await context.setOffline(true);
+  // Stored cloud credentials must never gate offline startup or trigger a redirect.
+  await page.evaluate(async () => {
+    const open = indexedDB.open("multichef-credentials-v1", 1);
+    open.onupgradeneeded = () =>
+      open.result.createObjectStore("credentials", { keyPath: "id" });
+    const credentials = await new Promise<IDBDatabase>((resolve, reject) => {
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = credentials.transaction("credentials", "readwrite");
+      tx.objectStore("credentials").put({
+        id: "dropbox",
+        session: "offline-test",
+        appKey: "syntheticKey",
+        refreshToken: "synthetic-offline-refresh",
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    credentials.close();
+    const main = indexedDB.open("multichef-v1");
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      main.onsuccess = () => resolve(main.result);
+      main.onerror = () => reject(main.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = database.transaction("state", "readwrite"),
+        store = tx.objectStore("state"),
+        get = store.get("root");
+      get.onsuccess = () => {
+        const root = get.result;
+        root.cloud = {
+          provider: "dropbox",
+          accountId: "offline-test",
+          folderId: "dbx-" + crypto.randomUUID(),
+          libraryId: root.library.id,
+          ready: true,
+          seen: {},
+          status: "Сверка завершена",
+        };
+        store.put(root);
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    database.close();
+  });
   await page.reload();
   await page.getByRole("button", { name: "Новый рецепт", exact: true }).click();
   await expect(

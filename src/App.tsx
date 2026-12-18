@@ -158,7 +158,7 @@ export default function App() {
         if (complete) {
           setView("settings");
           setToast(
-            "Dropbox подключён. Найдите существующую библиотеку или создайте новую.",
+            "Вход Dropbox выполнен. Подключённая библиотека синхронизируется автоматически.",
           );
         }
       })

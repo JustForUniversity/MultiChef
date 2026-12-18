@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
 import type { Page, BrowserContext } from "@playwright/test";
+import fs from "node:fs/promises";
+import { unzipSync } from "fflate";
 import { png } from "../helpers";
 async function intercept(context: BrowserContext, session: string) {
   for (const pattern of [
@@ -61,6 +63,22 @@ test("Dropbox PKCE redirect, shared app folder, binary transfer and offline conf
       viewport: { width: 390, height: 844 },
     });
   try {
+    let authorizations = 0,
+      refreshes = 0;
+    a.on("request", (request) => {
+      const url = new URL(request.url());
+      if (
+        url.hostname === "www.dropbox.com" &&
+        url.pathname === "/oauth2/authorize"
+      )
+        authorizations++;
+      if (
+        url.pathname === "/oauth2/token" &&
+        new URLSearchParams(request.postData() || "").get("grant_type") ===
+          "refresh_token"
+      )
+        refreshes++;
+    });
     await intercept(a, session);
     await intercept(b, session);
     const pa = await a.newPage(),
@@ -101,6 +119,95 @@ test("Dropbox PKCE redirect, shared app folder, binary transfer and offline conf
     await expect(pb.getByTestId("dropbox-panel")).toContainText(
       "Сверка завершена",
     );
+    // A real page reload clears module memory. Only the separate credential DB survives.
+    await pa.reload();
+    await settings(pa);
+    await expect.poll(() => refreshes).toBe(1);
+    await expect(
+      pa.getByRole("button", {
+        name: "Синхронизировать Dropbox сейчас",
+        exact: true,
+      }),
+    ).toBeVisible();
+    expect(authorizations).toBe(1);
+    await pb.reload();
+    await settings(pb);
+    await expect(
+      pb.getByRole("button", {
+        name: "Синхронизировать Dropbox сейчас",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await pa
+      .getByRole("button", { name: "Рецепты", exact: true })
+      .first()
+      .click();
+    await pa.getByRole("button", { name: "Новый рецепт", exact: true }).click();
+    await pa
+      .getByRole("textbox", { name: "Название рецепта", exact: true })
+      .fill("Автоматическая публикация");
+    await pa
+      .getByRole("button", { name: "Сохранить рецепт", exact: true })
+      .first()
+      .click();
+    await expect(
+      pa.getByRole("heading", {
+        name: "Автоматическая публикация",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          pa.evaluate(async () => {
+            const open = indexedDB.open("multichef-v1");
+            const db = await new Promise<IDBDatabase>((resolve, reject) => {
+              open.onsuccess = () => resolve(open.result);
+              open.onerror = () => reject(open.error);
+            });
+            try {
+              const state = await new Promise<any>((resolve, reject) => {
+                const get = db
+                  .transaction("state")
+                  .objectStore("state")
+                  .get("root");
+                get.onsuccess = () => resolve(get.result);
+                get.onerror = () => reject(get.error);
+              });
+              return (
+                !state.cloud.pending &&
+                Object.keys(state.replica.revisions).every((id) =>
+                  state.replica.published.includes(id),
+                )
+              );
+            } finally {
+              db.close();
+            }
+          }),
+        { timeout: 15000 },
+      )
+      .toBe(true);
+    await sync(pb);
+    await pb
+      .getByRole("button", { name: "Рецепты", exact: true })
+      .first()
+      .click();
+    await expect(
+      pb.getByRole("button", {
+        name: "Открыть Автоматическая публикация",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await settings(pa);
+    const downloadPromise = pa.waitForEvent("download");
+    await pa.getByRole("button", { name: "Скачать ZIP", exact: true }).click();
+    const download = await downloadPromise;
+    const zip = unzipSync(await fs.readFile((await download.path())!));
+    const contents = Object.values(zip)
+      .map((bytes) => new TextDecoder().decode(bytes))
+      .join("\n");
+    expect(contents).not.toContain("synthetic-token");
+    expect(contents).not.toContain("synthetic-refresh-");
     for (const [context, page, title] of [
       [a, pa, "Версия Android"],
       [b, pb, "Версия iPhone"],
@@ -147,6 +254,20 @@ test("Dropbox PKCE redirect, shared app folder, binary transfer and offline conf
     await sync(pa);
     await sync(pb);
     await expect(pb.getByTestId("object-conflicts")).toHaveCount(0);
+    pa.once("dialog", (d) => d.accept());
+    await pa
+      .getByRole("button", { name: "Отключить Dropbox", exact: true })
+      .click();
+    await expect(
+      pa.getByRole("button", { name: "Войти в Dropbox", exact: true }),
+    ).toBeVisible();
+    await pa.reload();
+    await settings(pa);
+    await expect(
+      pa.getByRole("button", { name: "Войти в Dropbox", exact: true }),
+    ).toBeVisible();
+    expect(refreshes).toBe(1);
+    expect(authorizations).toBe(1);
     expect(
       await pb.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

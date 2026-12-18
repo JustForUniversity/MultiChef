@@ -9,6 +9,7 @@ export async function dropboxTestRequest(req, res, endpoint, session, url) {
     rows: new Map(),
     cursors: new Map(),
     codes: new Map(),
+    grants: new Map(),
     counter: 0,
   };
   const s = session.dropbox;
@@ -18,6 +19,7 @@ export async function dropboxTestRequest(req, res, endpoint, session, url) {
       client: url.searchParams.get("client_id"),
       challenge: url.searchParams.get("code_challenge"),
       redirect: url.searchParams.get("redirect_uri"),
+      offline: url.searchParams.get("token_access_type") === "offline",
     });
     const back = new URL(url.searchParams.get("redirect_uri"));
     back.searchParams.set("code", code);
@@ -35,8 +37,18 @@ export async function dropboxTestRequest(req, res, endpoint, session, url) {
   }
   const bytes = Buffer.concat(chunks);
   if (endpoint === "/dropbox/oauth2/token") {
-    const params = new URLSearchParams(bytes.toString()),
-      code = s.codes.get(params.get("code"));
+    const params = new URLSearchParams(bytes.toString());
+    if (params.has("client_secret"))
+      return json({ error: "unexpected secret" }, 400);
+    if (params.get("grant_type") === "refresh_token") {
+      if (
+        !s.grants.has(params.get("refresh_token")) ||
+        s.grants.get(params.get("refresh_token")) !== params.get("client_id")
+      )
+        return json({ error: "invalid_grant" }, 400);
+      return json({ access_token: "synthetic-token", expires_in: 3600 });
+    }
+    const code = s.codes.get(params.get("code"));
     if (
       !code ||
       params.get("client_id") !== code.client ||
@@ -47,7 +59,10 @@ export async function dropboxTestRequest(req, res, endpoint, session, url) {
     )
       return json({ error: "invalid_grant" }, 400);
     s.codes.delete(params.get("code"));
+    const refresh = "synthetic-refresh-" + randomUUID();
+    if (code.offline) s.grants.set(refresh, code.client);
     return json({
+      ...(code.offline ? { refresh_token: refresh } : {}),
       access_token: "synthetic-token",
       expires_in: 3600,
       scope:
