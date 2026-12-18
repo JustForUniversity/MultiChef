@@ -26,6 +26,9 @@ async function settings(page: Page) {
 async function login(page: Page) {
   await settings(page);
   await page
+    .getByRole("combobox", { name: "Облачное хранилище" })
+    .selectOption("drive");
+  await page
     .getByRole("textbox", { name: "OAuth Client ID Google" })
     .fill("synthetic.apps.googleusercontent.com");
   await page

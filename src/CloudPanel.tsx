@@ -24,6 +24,8 @@ import { canonical, quantityText } from "./domain";
 import type { Recipe, Entry } from "./domain";
 import { Field, Modal, duration } from "./ui";
 import { Photo } from "./Editor";
+import { DropboxPanel } from "./DropboxPanel";
+import type { CloudProvider } from "./cloud-transport";
 type Props = {
   root: Root;
   busy: boolean;
@@ -40,7 +42,35 @@ const configuredClient = () => {
     return "";
   }
 };
-export function CloudPanel({ root, busy, run }: Props) {
+export function CloudPanel(props: Props) {
+  const [provider, setProvider] = useState<CloudProvider>(
+    props.root.cloud?.provider || (props.root.cloud ? "drive" : "dropbox"),
+  );
+  const active =
+    props.root.cloud?.provider || (props.root.cloud ? "drive" : provider);
+  return (
+    <>
+      <section className="panel">
+        <Field label="Облачное хранилище">
+          <select
+            value={active}
+            disabled={!!props.root.cloud}
+            onChange={(e) => setProvider(e.target.value as CloudProvider)}
+          >
+            <option value="dropbox">Dropbox</option>
+            <option value="drive">Google Drive</option>
+          </select>
+        </Field>
+      </section>
+      {active === "dropbox" ? (
+        <DropboxPanel {...props} />
+      ) : (
+        <DrivePanel {...props} />
+      )}
+    </>
+  );
+}
+function DrivePanel({ root, busy, run }: Props) {
   const [clientId, setClientId] = useState(configuredClient);
   const [prepared, setPrepared] = useState(false);
   const [authorized, setAuthorized] = useState(hasGoogleAccess);

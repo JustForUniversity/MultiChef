@@ -60,6 +60,8 @@ import { Editor, openDraft, Photo } from "./Editor";
 import { resolveRemote, syncNow } from "./sync-service";
 import { initializeReplica } from "./cloud-sync";
 import { startCloudScheduler } from "./sync-scheduler";
+import { completeDropboxLogin } from "./dropbox-auth";
+import { cloudName } from "./cloud-provider";
 import { objectConflicts, heads, isConflict } from "./replica";
 import { CloudPanel, ReplicaPanel } from "./CloudPanel";
 import { download, duration, Field, Modal } from "./ui";
@@ -150,6 +152,23 @@ export default function App() {
     };
   }, []);
   useEffect(() => startCloudScheduler(), []);
+  useEffect(() => {
+    void completeDropboxLogin()
+      .then((complete) => {
+        if (complete) {
+          setView("settings");
+          setToast(
+            "Dropbox подключён. Найдите существующую библиотеку или создайте новую.",
+          );
+        }
+      })
+      .catch((e) => {
+        setView("settings");
+        setError(
+          e instanceof Error ? e.message : "Не удалось подключить Dropbox",
+        );
+      });
+  }, []);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => {
@@ -397,9 +416,9 @@ export default function App() {
             {busy
               ? "Выполняется действие…"
               : awaitingCloud
-                ? "Сохранено локально · ожидает Drive"
+                ? `Сохранено локально · ожидает ${cloudName(root.cloud?.provider)}`
                 : root.cloud
-                  ? "Локальное хранение · Drive"
+                  ? `Локальное хранение · ${cloudName(root.cloud?.provider)}`
                   : "Локальное хранение"}
           </span>
         </div>
@@ -2171,7 +2190,7 @@ function Storage({
         </div>
         <p>
           Прежний транспорт сохранён для локальных испытаний снимков. Для
-          совместной библиотеки используйте Google Drive ниже.
+          совместной библиотеки используйте облачный транспорт ниже.
         </p>
         <details>
           <summary>Локальный тестовый транспорт · синтетические данные</summary>

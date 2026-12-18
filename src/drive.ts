@@ -1,26 +1,11 @@
 import { sha } from "./domain";
 import { strictJSON, decodeUTF8 } from "./exchange";
+import { CloudError } from "./cloud-transport";
+import type { CloudProvider, CloudFile, CloudFolder } from "./cloud-transport";
+export type { CloudFolder } from "./cloud-transport";
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
-export type DriveFile = {
-  id: string;
-  name: string;
-  mimeType: string;
-  version?: string;
-  size?: string;
-  properties?: Record<string, string>;
-  parents?: string[];
-  trashed?: boolean;
-};
-export type CloudFolder = { id: string; libraryId: string; name: string };
-export class DriveError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-    public retryAfter?: number,
-  ) {
-    super(message);
-  }
-}
+export type DriveFile = CloudFile;
+export class DriveError extends CloudError {}
 const API = "https://www.googleapis.com/drive/v3";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3";
 const fileFields = "id,name,mimeType,version,size,properties,parents,trashed";
@@ -31,6 +16,8 @@ const fileId = (id: string) => {
 };
 // The adapter creates immutable files only. No update/delete/CAS is assumed.
 export class DriveTransport {
+  readonly provider: CloudProvider = "drive";
+  readonly folderMimeType = "application/vnd.google-apps.folder";
   constructor(
     private token: () => string,
     private request: typeof fetch = (...args) => globalThis.fetch(...args),

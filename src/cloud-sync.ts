@@ -10,10 +10,15 @@ import {
   objectConflicts,
 } from "./replica";
 import type { RevisionBatch, Revision } from "./replica";
-import { DriveTransport, DriveError } from "./drive";
-import type { CloudFolder, DriveFile } from "./drive";
+import { CloudError } from "./cloud-transport";
+import type {
+  CloudProvider,
+  CloudTransport,
+  CloudFile,
+  CloudFolder,
+} from "./cloud-transport";
+import { cloudTransport, forgetCloudAccess } from "./cloud-provider";
 import { imageBlob } from "./exchange";
-import { accessToken, forgetGoogleAccess } from "./google-auth";
 
 export type CloudPending = {
   fileId: string;
@@ -21,6 +26,7 @@ export type CloudPending = {
   photos: Record<string, string>;
 };
 export type CloudState = {
+  provider?: CloudProvider;
   accountId: string;
   folderId: string;
   libraryId: string;
@@ -46,7 +52,7 @@ export async function initializeReplica(database = db): Promise<Root> {
   throw new Changed();
 }
 export async function attachCloud(
-  transport: DriveTransport,
+  transport: CloudTransport,
   folder?: CloudFolder,
   database = db,
 ): Promise<void> {
@@ -55,7 +61,9 @@ export async function attachCloud(
   if (s.cloud) {
     if (s.cloud.accountId !== account.id)
       throw Error(
-        "Выбран другой Google-аккаунт. Подключите прежний; автоматического переноса данных нет.",
+        transport.provider === "drive"
+          ? "Выбран другой Google-аккаунт. Подключите прежний; автоматического переноса данных нет."
+          : "Выбран другой аккаунт Dropbox. Автоматического переноса данных нет.",
       );
     throw Error(
       "Библиотека уже подключена. Для смены папки сначала отключите синхронизацию.",
@@ -72,6 +80,7 @@ export async function attachCloud(
   next.replica!.libraryId = libraryId;
   next.replica!.published = [];
   next.cloud = {
+    provider: transport.provider,
     accountId: account.id,
     folderId,
     libraryId,
@@ -97,11 +106,11 @@ export async function detachCloud(database = db): Promise<void> {
     database,
   );
 }
-async function verifyFolder(t: DriveTransport, id: string, libraryId: string) {
+async function verifyFolder(t: CloudTransport, id: string, libraryId: string) {
   const folder = await t.metadata(id);
   if (
     folder.trashed ||
-    folder.mimeType !== "application/vnd.google-apps.folder" ||
+    folder.mimeType !== t.folderMimeType ||
     folder.properties?.multichef !== "revisions-v1" ||
     folder.properties.library !== libraryId
   )
@@ -113,7 +122,8 @@ function assertConnection(current: Root, original: CloudState) {
     !current.cloud ||
     current.cloud.accountId !== original.accountId ||
     current.cloud.folderId !== original.folderId ||
-    current.cloud.libraryId !== original.libraryId
+    current.cloud.libraryId !== original.libraryId ||
+    (current.cloud.provider || "drive") !== (original.provider || "drive")
   )
     throw Error("Подключение изменилось во время обмена");
 }
@@ -135,10 +145,10 @@ async function retryCommit(
   }
 }
 async function pull(
-  t: DriveTransport,
+  t: CloudTransport,
   original: CloudState,
   database: AppDB,
-): Promise<DriveFile[]> {
+): Promise<CloudFile[]> {
   const files = await t.files(original.folderId);
   const s = await load(database);
   assertConnection(s, original);
@@ -160,7 +170,7 @@ async function pull(
         file.properties.library !== original.libraryId)
     )
       throw Error(
-        "Изменены признаки ранее полученной публикации. Проверьте папку Drive; локальные данные сохранены.",
+        "Изменены признаки ранее полученной публикации. Проверьте облачную папку; локальные данные сохранены.",
       );
     if (
       file.properties?.multichef !== "revisions-v1" ||
@@ -175,7 +185,7 @@ async function pull(
     const hash = await sha(batch);
     if (seen[file.id] && seen[file.id].hash !== hash)
       throw Error(
-        "Неизменяемая публикация была изменена в Google Drive. Обмен остановлен; локальные данные сохранены.",
+        "Неизменяемая публикация была изменена в облаке. Обмен остановлен; локальные данные сохранены.",
       );
     if (
       !batch ||
@@ -222,7 +232,7 @@ async function pull(
         break;
       } catch (e) {
         if (
-          e instanceof DriveError &&
+          e instanceof CloudError &&
           (e.status === 401 ||
             e.status === 403 ||
             e.status === 429 ||
@@ -249,9 +259,9 @@ async function pull(
   return files;
 }
 async function prepare(
-  t: DriveTransport,
+  t: CloudTransport,
   original: CloudState,
-  files: DriveFile[],
+  files: CloudFile[],
   database: AppDB,
 ): Promise<CloudPending | undefined> {
   const s = await load(database);
@@ -317,7 +327,7 @@ async function prepare(
   return pending;
 }
 async function publish(
-  t: DriveTransport,
+  t: CloudTransport,
   original: CloudState,
   pending: CloudPending,
   database: AppDB,
@@ -360,10 +370,7 @@ async function publish(
   });
 }
 const running = new WeakMap<AppDB, Promise<void>>();
-export function syncCloud(
-  t = new DriveTransport(accessToken),
-  database = db,
-): Promise<void> {
+export function syncCloud(t?: CloudTransport, database = db): Promise<void> {
   const old = running.get(database);
   if (old) return old;
   const promise = exchange(t, database).finally(() => {
@@ -372,15 +379,23 @@ export function syncCloud(
   running.set(database, promise);
   return promise;
 }
-async function exchange(t: DriveTransport, database: AppDB): Promise<void> {
+async function exchange(
+  supplied: CloudTransport | undefined,
+  database: AppDB,
+): Promise<void> {
   const s = await initializeReplica(database),
     original = s.cloud;
-  if (!original) throw Error("Подключите библиотеку Google Drive");
+  if (!original) throw Error("Подключите облачную библиотеку");
+  const t = supplied || cloudTransport(original.provider || "drive");
+  if (t.provider !== (original.provider || "drive"))
+    throw Error("Выбран другой облачный транспорт");
   try {
     const account = await t.account();
     if (account.id !== original.accountId)
       throw Error(
-        "Выбран другой Google-аккаунт. Подключите прежний; публикация остановлена.",
+        t.provider === "drive"
+          ? "Выбран другой Google-аккаунт. Подключите прежний; публикация остановлена."
+          : "Выбран другой аккаунт Dropbox. Подключите прежний; публикация остановлена.",
       );
     if (!original.ready) {
       await t.ensureFolder(original.folderId, original.libraryId);
@@ -409,7 +424,8 @@ async function exchange(t: DriveTransport, database: AppDB): Promise<void> {
       x.cloud!.lastSuccess = new Date().toISOString();
     });
   } catch (e) {
-    if (e instanceof DriveError && e.status === 401) forgetGoogleAccess();
+    if (e instanceof CloudError && e.status === 401)
+      forgetCloudAccess(original.provider || "drive");
     const message =
       e instanceof Error
         ? e.message

@@ -1158,7 +1158,7 @@ test("upgrading the old storage preserves the library and its unfinished recipe"
           };
         }),
     );
-    expect(storageVersion).toBe(30);
+    expect(storageVersion).toBe(40);
     await p.getByRole("button", { name: "Новый рецепт", exact: true }).click();
     await expect(
       p.getByRole("textbox", { name: "Название рецепта", exact: true }),

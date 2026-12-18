@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("../src/store", () => ({ db: {}, load: mocks.load }));
 vi.mock("../src/cloud-sync", () => ({ syncCloud: mocks.sync }));
-vi.mock("../src/google-auth", () => ({ hasGoogleAccess: mocks.access }));
+vi.mock("../src/cloud-provider", () => ({ hasCloudAccess: mocks.access }));
 import { startCloudScheduler } from "../src/sync-scheduler";
 import { DriveError } from "../src/drive";
 let stop: (() => void) | undefined;
@@ -84,4 +84,15 @@ it("keeps periodic checks alive after missing authorization or connection and re
   expect(mocks.sync).toHaveBeenCalledTimes(1);
   await vi.advanceTimersByTimeAsync(61000);
   expect(mocks.sync).toHaveBeenCalledTimes(2);
+});
+it("checks authorization for the connected provider, not another cloud's session", async () => {
+  mocks.load.mockResolvedValue({ cloud: { provider: "dropbox" } });
+  mocks.access.mockImplementation((provider) => provider === "drive");
+  stop = startCloudScheduler();
+  await vi.advanceTimersByTimeAsync(62000);
+  expect(mocks.sync).not.toHaveBeenCalled();
+  mocks.access.mockImplementation((provider) => provider === "dropbox");
+  win.dispatchEvent(new Event("online"));
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(mocks.sync).toHaveBeenCalledTimes(1);
 });

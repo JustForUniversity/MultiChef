@@ -1,7 +1,7 @@
 import { db, load } from "./store";
 import { syncCloud } from "./cloud-sync";
-import { hasGoogleAccess } from "./google-auth";
-import { DriveError } from "./drive";
+import { hasCloudAccess } from "./cloud-provider";
+import { CloudError } from "./cloud-transport";
 // Foreground only. Correctness never depends on background jobs or a final unload request.
 export function startCloudScheduler() {
   let stopped = false,
@@ -21,8 +21,7 @@ export function startCloudScheduler() {
       stopped ||
       running ||
       document.visibilityState === "hidden" ||
-      !navigator.onLine ||
-      !hasGoogleAccess()
+      !navigator.onLine
     )
       return;
     if (Date.now() < notBefore) {
@@ -30,7 +29,7 @@ export function startCloudScheduler() {
       return;
     }
     const s = await load(db).catch(() => undefined);
-    if (!s?.cloud) return;
+    if (!s?.cloud || !hasCloudAccess(s.cloud.provider || "drive")) return;
     running = true;
     try {
       await syncCloud();
@@ -40,7 +39,7 @@ export function startCloudScheduler() {
       delay = Math.min(Math.max(delay * 2, 15000), 5 * 60000);
       notBefore =
         Date.now() +
-        Math.max(delay, e instanceof DriveError ? e.retryAfter || 0 : 0);
+        Math.max(delay, e instanceof CloudError ? e.retryAfter || 0 : 0);
     } finally {
       running = false;
       schedule(Math.max(delay, 60000));

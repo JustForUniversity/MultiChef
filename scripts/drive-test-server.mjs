@@ -3,6 +3,7 @@ import https from "node:https";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { dropboxTestRequest } from "./dropbox-test-api.mjs";
 const directory = path.resolve(".tmp/drive-test-server");
 await fs.mkdir(directory, { recursive: true });
 const keyPath = path.join(directory, "key.pem"),
@@ -47,7 +48,7 @@ https
       res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
       res.setHeader(
         "Access-Control-Allow-Headers",
-        "Authorization,Content-Type",
+        "Authorization,Content-Type,Dropbox-API-Arg",
       );
       try {
         if (req.method === "OPTIONS") {
@@ -57,8 +58,6 @@ https
         }
         const url = new URL(req.url, "https://localhost");
         if (url.pathname === "/health") return json({ testOnly: true });
-        if (req.headers.authorization !== "Bearer synthetic-token")
-          return json({}, 401);
         const match = url.pathname.match(
           /^\/sessions\/([a-zA-Z0-9_-]+)(\/.*)$/,
         );
@@ -70,6 +69,10 @@ https
         }
         const { rows } = session,
           endpoint = match[2];
+        if (endpoint.startsWith("/dropbox/"))
+          return await dropboxTestRequest(req, res, endpoint, session, url);
+        if (req.headers.authorization !== "Bearer synthetic-token")
+          return json({}, 401);
         if (endpoint.endsWith("/about"))
           return json({
             user: {
