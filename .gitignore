@@ -1,0 +1,13 @@
+node_modules/
+.cache/
+.tmp/
+dist/
+test-results/
+playwright-report/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.zip
+*.sqlite
+*.db

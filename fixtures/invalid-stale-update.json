@@ -1,0 +1,15 @@
+{
+  "kind": "recipe-exchange",
+  "schemaVersion": 1,
+  "packageId": "00000000-0000-4000-8000-000000000209",
+  "operations": [
+    {
+      "op": "update",
+      "recipeId": "00000000-0000-4000-8000-000000000002",
+      "baseRevision": "stale",
+      "fields": {
+        "description": "Устаревшее изменение"
+      }
+    }
+  ]
+}

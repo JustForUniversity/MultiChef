@@ -1,0 +1,347 @@
+import { canonical, emptyLibrary, sha } from "./domain";
+import type { Library, Recipe, Entry, Photo } from "./domain";
+import { checkLibrary } from "./validation";
+
+// Content hashes identify revisions, not their delivery or the device clock.
+export type ObjectKey =
+  | `recipe:${string}`
+  | `shopping:${string}`
+  | `receipt:${string}`
+  | `rejected:${string}`;
+export type ObjectValue = Recipe | Entry | string | string[] | null;
+export type Revision = {
+  id: string;
+  object: ObjectKey;
+  parents: string[];
+  value: ObjectValue;
+};
+export type RevisionBatch = {
+  kind: "multichef-revisions";
+  schemaVersion: 1;
+  libraryId: string;
+  revisions: Revision[];
+};
+export type Replica = {
+  schemaVersion: 1;
+  libraryId: string;
+  revisions: Record<string, Revision>;
+  // A revision is acknowledged only after its exact bytes have been read back.
+  published: string[];
+  preferred: Record<string, string>;
+  missingPhotos: string[];
+};
+export const emptyReplica = (libraryId: string): Replica => ({
+  schemaVersion: 1,
+  libraryId,
+  revisions: {},
+  published: [],
+  preferred: {},
+  missingPhotos: [],
+});
+export function objects(library: Library): Map<ObjectKey, ObjectValue> {
+  const result = new Map<ObjectKey, ObjectValue>();
+  for (const r of library.recipes) result.set(`recipe:${r.id}`, r);
+  for (const e of library.shopping) result.set(`shopping:${e.id}`, e);
+  for (const [id, value] of Object.entries(library.receipts))
+    result.set(`receipt:${id}`, value);
+  for (const [id, value] of Object.entries(library.rejected))
+    result.set(`rejected:${id}`, [...value].sort());
+  return result;
+}
+export const canonicalLibrary = (l: Library) =>
+  canonical({
+    ...l,
+    recipes: [...l.recipes].sort((a, b) => a.id.localeCompare(b.id)),
+    shopping: [...l.shopping].sort((a, b) => a.id.localeCompare(b.id)),
+  });
+export const revisionHash = (r: Omit<Revision, "id">) =>
+  sha({ schemaVersion: 1, ...r });
+export async function revision(
+  object: ObjectKey,
+  parents: string[],
+  value: ObjectValue,
+): Promise<Revision> {
+  const body = {
+    object,
+    parents: [...new Set(parents)].sort(),
+    value: structuredClone(value),
+  };
+  return { id: await revisionHash(body), ...body };
+}
+export function heads(replica: Replica): Map<ObjectKey, Revision[]> {
+  const superseded = new Set(
+    Object.values(replica.revisions).flatMap((r) => r.parents),
+  );
+  const result = new Map<ObjectKey, Revision[]>();
+  for (const r of Object.values(replica.revisions)) {
+    if (superseded.has(r.id)) continue;
+    const rows = result.get(r.object) || [];
+    rows.push(r);
+    result.set(r.object, rows);
+  }
+  for (const rows of result.values())
+    rows.sort((a, b) => a.id.localeCompare(b.id));
+  return result;
+}
+export function isConflict(rows: Revision[]): boolean {
+  return new Set(rows.map((r) => canonical(r.value))).size > 1;
+}
+export function objectConflicts(replica: Replica) {
+  return [...heads(replica)].filter(
+    ([key, rows]) => /^(recipe|shopping):/.test(key) && isConflict(rows),
+  );
+}
+export function chosen(
+  replica: Replica,
+  key: ObjectKey,
+  rows: Revision[],
+): Revision {
+  // Prefer the previously displayed local version; on a fresh device use a stable live version.
+  return (
+    (/^(recipe|shopping):/.test(key)
+      ? rows.find((r) => r.id === replica.preferred[key] && r.value !== null)
+      : undefined) ||
+    rows.find((r) => r.value !== null) ||
+    rows[0]
+  );
+}
+export function project(replica: Replica): Library {
+  const library = { ...emptyLibrary(), id: replica.libraryId };
+  for (const [key, rows] of heads(replica)) {
+    const value = chosen(replica, key, rows).value;
+    if (value === null) continue;
+    const id = key.slice(key.indexOf(":") + 1);
+    if (key.startsWith("recipe:"))
+      library.recipes.push(structuredClone(value as Recipe));
+    if (key.startsWith("shopping:"))
+      library.shopping.push(structuredClone(value as Entry));
+    if (key.startsWith("receipt:")) library.receipts[id] = value as string;
+    if (key.startsWith("rejected:")) library.rejected[id] = value as string[];
+  }
+  library.recipes.sort((a, b) => a.id.localeCompare(b.id));
+  library.shopping.sort((a, b) => a.id.localeCompare(b.id));
+  // Import replay protection is monotonic technical metadata, not a user-editable object.
+  // Every historical receipt stays protected even if a restored branch no longer accepts it.
+  for (const r of Object.values(replica.revisions)) {
+    const id = r.object.slice(r.object.indexOf(":") + 1);
+    const hashes =
+      r.object.startsWith("rejected:") && Array.isArray(r.value)
+        ? r.value
+        : r.object.startsWith("receipt:") &&
+            typeof r.value === "string" &&
+            library.receipts[id] !== r.value
+          ? [r.value]
+          : [];
+    if (hashes.length)
+      library.rejected[id] = [
+        ...new Set([...(library.rejected[id] || []), ...hashes]),
+      ].sort();
+  }
+  return library;
+}
+export async function seed(library: Library): Promise<Replica> {
+  const replica = emptyReplica(library.id);
+  for (const [key, value] of objects(library)) {
+    const r = await revision(key, [], value);
+    replica.revisions[r.id] = r;
+    replica.preferred[key] = r.id;
+  }
+  return replica;
+}
+export async function recordChanges(
+  replica: Replica,
+  before: Library,
+  after: Library,
+): Promise<void> {
+  if (before.id !== after.id || after.id !== replica.libraryId)
+    throw Error("Изменилась библиотека реплики");
+  const old = objects(before),
+    next = objects(after),
+    tips = heads(replica);
+  for (const key of new Set([...old.keys(), ...next.keys()])) {
+    const a = old.get(key) ?? null,
+      b = next.get(key) ?? null;
+    if (canonical(a) === canonical(b)) continue;
+    const rows = tips.get(key) || [];
+    if (/^(recipe|shopping):/.test(key) && isConflict(rows))
+      throw Error(
+        "Сначала разрешите конфликт этого объекта. Остальная библиотека доступна.",
+      );
+    const r = await revision(
+      key,
+      rows.map((r) => r.id),
+      b,
+    );
+    replica.revisions[r.id] = r;
+    replica.preferred[key] = r.id;
+  }
+}
+const hashPattern = /^[a-f0-9]{64}$/;
+const keyPattern =
+  /^(recipe|shopping|receipt|rejected):[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+export async function checkRevision(r: Revision): Promise<void> {
+  if (
+    !r ||
+    typeof r !== "object" ||
+    Object.keys(r).sort().join() !== "id,object,parents,value" ||
+    !hashPattern.test(r.id) ||
+    !keyPattern.test(r.object) ||
+    !Array.isArray(r.parents) ||
+    r.parents.some((id) => !hashPattern.test(id)) ||
+    canonical(r.parents) !== canonical([...new Set(r.parents)].sort()) ||
+    (await revisionHash({
+      object: r.object,
+      parents: r.parents,
+      value: r.value,
+    })) !== r.id
+  )
+    throw Error("Повреждена ревизия объекта");
+  if (r.value === null) return;
+  const id = r.object.slice(r.object.indexOf(":") + 1);
+  const l = { ...emptyLibrary(), id };
+  if (r.object.startsWith("recipe:")) {
+    if ((r.value as Recipe).id !== id) throw Error("Не совпадает ID рецепта");
+    l.recipes = [r.value as Recipe];
+  } else if (r.object.startsWith("shopping:")) {
+    if ((r.value as Entry).id !== id) throw Error("Не совпадает ID покупки");
+    l.shopping = [r.value as Entry];
+  } else if (r.object.startsWith("receipt:"))
+    l.receipts[id] = r.value as string;
+  else l.rejected[id] = r.value as string[];
+  await checkLibrary(l);
+}
+export async function checkGraph(replica: Replica): Promise<void> {
+  if (
+    replica.schemaVersion !== 1 ||
+    !replica.revisions ||
+    !Array.isArray(replica.published) ||
+    !replica.preferred ||
+    !Array.isArray(replica.missingPhotos)
+  )
+    throw Error("Неизвестный формат реплики");
+  for (const [id, r] of Object.entries(replica.revisions)) {
+    if (id !== r.id) throw Error("ID ревизии не совпадает");
+    await checkRevision(r);
+    for (const parent of r.parents) {
+      const p = replica.revisions[parent];
+      if (!p)
+        throw Error(
+          "Не хватает предшествующей ревизии. Повторите синхронизацию.",
+        );
+      if (p.object !== r.object) throw Error("Предшественник другого объекта");
+    }
+  }
+  // Iterative topological validation avoids recursion limits after a long offline history.
+  const degrees = new Map<string, number>(),
+    children = new Map<string, string[]>();
+  for (const r of Object.values(replica.revisions)) {
+    degrees.set(r.id, r.parents.length);
+    for (const p of r.parents)
+      children.set(p, [...(children.get(p) || []), r.id]);
+  }
+  const queue = [...degrees].filter(([, n]) => n === 0).map(([id]) => id);
+  for (let i = 0; i < queue.length; i++)
+    for (const child of children.get(queue[i]) || []) {
+      degrees.set(child, degrees.get(child)! - 1);
+      if (!degrees.get(child)) queue.push(child);
+    }
+  if (queue.length !== degrees.size) throw Error("Цикл ревизий");
+  if (replica.published.some((id) => !replica.revisions[id]))
+    throw Error("Неизвестная подтверждённая ревизия");
+  await checkLibrary(project(replica));
+}
+export async function mergeRevisions(
+  replica: Replica,
+  incoming: Revision[],
+): Promise<Replica> {
+  const next = structuredClone(replica);
+  for (const r of incoming) {
+    await checkRevision(r);
+    const old = next.revisions[r.id];
+    if (old && canonical(old) !== canonical(r))
+      throw Error("Изменена неизменяемая ревизия");
+    next.revisions[r.id] = structuredClone(r);
+  }
+  await checkGraph(next);
+  return next;
+}
+export async function resolveObject(
+  replica: Replica,
+  key: ObjectKey,
+  selected: string,
+  observed: string[],
+): Promise<Replica> {
+  const rows = heads(replica).get(key) || [];
+  if (
+    canonical(rows.map((r) => r.id).sort()) !== canonical([...observed].sort())
+  )
+    throw Error("Появилась новая версия. Повторите выбор.");
+  const selection = rows.find((r) => r.id === selected);
+  if (!selection) throw Error("Версия уже изменилась");
+  const next = structuredClone(replica);
+  const r = await revision(
+    key,
+    rows.map((r) => r.id),
+    selection.value,
+  );
+  next.revisions[r.id] = r;
+  next.preferred[key] = r.id;
+  return next;
+}
+export function trash(
+  replica: Replica,
+): { key: ObjectKey; deleted: Revision; previous: Revision }[] {
+  const result: { key: ObjectKey; deleted: Revision; previous: Revision }[] =
+    [];
+  for (const [key, rows] of heads(replica)) {
+    if (
+      isConflict(rows) ||
+      rows[0].value !== null ||
+      !/^(recipe|shopping):/.test(key)
+    )
+      continue;
+    const queue = [...rows[0].parents],
+      seen = new Set<string>();
+    for (let i = 0; i < queue.length; i++) {
+      const p = replica.revisions[queue[i]];
+      if (!p || seen.has(p.id)) continue;
+      seen.add(p.id);
+      if (p.value !== null) {
+        result.push({ key, deleted: rows[0], previous: p });
+        break;
+      }
+      queue.push(...p.parents);
+    }
+  }
+  return result;
+}
+export async function restoreObject(
+  replica: Replica,
+  key: ObjectKey,
+): Promise<Replica> {
+  const item = trash(replica).find((i) => i.key === key);
+  if (!item) throw Error("Объект больше не находится в корзине");
+  const next = structuredClone(replica);
+  const r = await revision(
+    key,
+    heads(replica)
+      .get(key)!
+      .map((r) => r.id),
+    item.previous.value,
+  );
+  next.revisions[r.id] = r;
+  next.preferred[key] = r.id;
+  return next;
+}
+export function replicaPhotos(replica: Replica): Map<string, Photo> {
+  const refs = new Map<string, Photo>();
+  for (const r of Object.values(replica.revisions))
+    if (r.object.startsWith("recipe:") && r.value) {
+      for (const p of (r.value as Recipe).photos) {
+        if (refs.has(p.hash) && refs.get(p.hash)!.mime !== p.mime)
+          throw Error("Конфликт MIME фотографии");
+        refs.set(p.hash, p);
+      }
+    }
+  return refs;
+}

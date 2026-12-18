@@ -1,0 +1,535 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MultiChef Recipe Exchange v1",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "recipe-exchange"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "packageId": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "operations": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "const": "create"
+              },
+              "recipeId": {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              },
+              "fields": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "minLength": 1
+                  },
+                  "description": {
+                    "type": ["string", "null"],
+                    "maxLength": 100000
+                  },
+                  "ingredients": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "maxLength": 100000,
+                          "minLength": 1
+                        },
+                        "quantity": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "const": "number"
+                                },
+                                "value": {
+                                  "type": "string",
+                                  "pattern": "^\\d+(\\.\\d+)?$",
+                                  "maxLength": 40
+                                },
+                                "unit": {
+                                  "type": "string",
+                                  "maxLength": 100000
+                                }
+                              },
+                              "required": ["kind", "value", "unit"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "const": "text"
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "maxLength": 100000,
+                                  "minLength": 1
+                                }
+                              },
+                              "required": ["kind", "text"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        "detail": {
+                          "type": "string",
+                          "maxLength": 100000
+                        },
+                        "groupId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        }
+                      },
+                      "required": ["id", "name"],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 1000
+                  },
+                  "actions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 100000,
+                          "minLength": 1
+                        },
+                        "groupId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        },
+                        "timerSeconds": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 31536000
+                        },
+                        "dependencies": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "actionId": {
+                                "type": "string",
+                                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                              },
+                              "event": {
+                                "enum": ["start", "finish"]
+                              }
+                            },
+                            "required": ["actionId", "event"],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 200
+                        }
+                      },
+                      "required": ["id", "text"],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 200
+                  },
+                  "ingredientGroups": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        },
+                        "title": {
+                          "type": "string",
+                          "maxLength": 100000,
+                          "minLength": 1
+                        }
+                      },
+                      "required": ["id", "title"],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 100
+                  },
+                  "actionGroups": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        },
+                        "title": {
+                          "type": "string",
+                          "maxLength": 100000,
+                          "minLength": 1
+                        }
+                      },
+                      "required": ["id", "title"],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 100
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 100000,
+                      "minLength": 1
+                    },
+                    "maxItems": 100
+                  },
+                  "notes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 100000,
+                          "minLength": 1
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "maxLength": 100000
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "maxLength": 100000
+                        }
+                      },
+                      "required": ["id", "text"],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 500
+                  },
+                  "photos": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        },
+                        "mime": {
+                          "enum": ["image/png", "image/jpeg", "image/webp"]
+                        },
+                        "dataBase64": {
+                          "type": "string",
+                          "maxLength": 7000000
+                        }
+                      },
+                      "required": ["id", "mime", "dataBase64"],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 20
+                  },
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 100000,
+                      "minLength": 1
+                    },
+                    "maxItems": 100
+                  }
+                },
+                "required": ["title"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["op", "recipeId", "fields"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "const": "update"
+              },
+              "recipeId": {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              },
+              "baseRevision": {
+                "type": "string",
+                "maxLength": 100000,
+                "minLength": 1
+              },
+              "fields": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "minLength": 1
+                  },
+                  "description": {
+                    "type": ["string", "null"],
+                    "maxLength": 100000
+                  },
+                  "ingredients": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "maxLength": 100000,
+                          "minLength": 1
+                        },
+                        "quantity": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "const": "number"
+                                },
+                                "value": {
+                                  "type": "string",
+                                  "pattern": "^\\d+(\\.\\d+)?$",
+                                  "maxLength": 40
+                                },
+                                "unit": {
+                                  "type": "string",
+                                  "maxLength": 100000
+                                }
+                              },
+                              "required": ["kind", "value", "unit"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "const": "text"
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "maxLength": 100000,
+                                  "minLength": 1
+                                }
+                              },
+                              "required": ["kind", "text"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        "detail": {
+                          "type": "string",
+                          "maxLength": 100000
+                        },
+                        "groupId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        }
+                      },
+                      "required": ["id", "name"],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 1000
+                  },
+                  "actions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 100000,
+                          "minLength": 1
+                        },
+                        "groupId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        },
+                        "timerSeconds": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 31536000
+                        },
+                        "dependencies": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "actionId": {
+                                "type": "string",
+                                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                              },
+                              "event": {
+                                "enum": ["start", "finish"]
+                              }
+                            },
+                            "required": ["actionId", "event"],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 200
+                        }
+                      },
+                      "required": ["id", "text"],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 200
+                  },
+                  "ingredientGroups": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        },
+                        "title": {
+                          "type": "string",
+                          "maxLength": 100000,
+                          "minLength": 1
+                        }
+                      },
+                      "required": ["id", "title"],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 100
+                  },
+                  "actionGroups": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        },
+                        "title": {
+                          "type": "string",
+                          "maxLength": 100000,
+                          "minLength": 1
+                        }
+                      },
+                      "required": ["id", "title"],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 100
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 100000,
+                      "minLength": 1
+                    },
+                    "maxItems": 100
+                  },
+                  "notes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 100000,
+                          "minLength": 1
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "maxLength": 100000
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "maxLength": 100000
+                        }
+                      },
+                      "required": ["id", "text"],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 500
+                  },
+                  "photos": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        },
+                        "mime": {
+                          "enum": ["image/png", "image/jpeg", "image/webp"]
+                        },
+                        "dataBase64": {
+                          "type": "string",
+                          "maxLength": 7000000
+                        }
+                      },
+                      "required": ["id", "mime", "dataBase64"],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 20
+                  },
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 100000,
+                      "minLength": 1
+                    },
+                    "maxItems": 100
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": ["op", "recipeId", "baseRevision", "fields"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "maxItems": 100,
+      "minItems": 1
+    }
+  },
+  "required": ["kind", "schemaVersion", "packageId", "operations"],
+  "additionalProperties": false
+}

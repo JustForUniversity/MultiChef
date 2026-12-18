@@ -1,0 +1,15 @@
+{
+  "kind": "recipe-exchange",
+  "schemaVersion": 1,
+  "packageId": "00000000-0000-4000-8000-000000000111",
+  "operations": [
+    {
+      "op": "update",
+      "recipeId": "00000000-0000-4000-8000-000000000002",
+      "baseRevision": "e8cb341d7b92fa8aa33b01b307fea83bcbad78a34a0b66e7bf98225b16aad1ad",
+      "fields": {
+        "tags": []
+      }
+    }
+  ]
+}

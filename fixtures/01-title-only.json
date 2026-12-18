@@ -1,0 +1,14 @@
+{
+  "kind": "recipe-exchange",
+  "schemaVersion": 1,
+  "packageId": "00000000-0000-4000-8000-000000000100",
+  "operations": [
+    {
+      "op": "create",
+      "recipeId": "00000000-0000-4000-8000-000000000001",
+      "fields": {
+        "title": "Идея завтрака"
+      }
+    }
+  ]
+}
