@@ -992,19 +992,62 @@ function LibraryView({
       normalize(r.title).includes(normalize(search)),
   );
   return (
-    <div className="page">
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">ИДЕИ, КОТОРЫЕ ХОЧЕТСЯ ПОВТОРИТЬ</p>
-          <h1>
-            Мои рецепты<span className="count">{recipes.length}</span>
-          </h1>
-          <p>Любимые блюда и маленькие кулинарные открытия.</p>
+    <div className="page library-page">
+      <div className="library-heading">
+        <h1>
+          Мои рецепты<span className="count">{recipes.length}</span>
+        </h1>
+        <div
+          className="library-transfer"
+          role="group"
+          aria-label="Импорт и экспорт"
+        >
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Импорт"
+            title="Импорт рецептов"
+            onClick={onImport}
+          >
+            <Upload size={19} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="icon-button library-export"
+            aria-label={
+              selected.length ? `Экспорт (${selected.length})` : "Экспорт"
+            }
+            title={
+              selected.length
+                ? `Экспорт выбранных рецептов: ${selected.length}`
+                : "Экспорт рецептов"
+            }
+            disabled={!recipes.length}
+            onClick={() =>
+              onExport(selected.length ? selected : recipes.map((r) => r.id))
+            }
+          >
+            <Download size={19} aria-hidden="true" />
+            {selected.length > 0 && (
+              <span className="export-count" aria-hidden="true">
+                {selected.length}
+              </span>
+            )}
+          </button>
         </div>
-        <button className="primary" onClick={onEdit}>
-          <Plus size={19} /> Новый рецепт
-        </button>
       </div>
+      <button
+        type="button"
+        className="primary new-recipe-floating"
+        aria-label="Новый рецепт"
+        title="Новый рецепт"
+        onClick={() => {
+          window.scrollTo(0, 0);
+          onEdit();
+        }}
+      >
+        <Plus size={27} aria-hidden="true" />
+      </button>
       <div className="library-tools">
         <div className="search">
           <Search size={20} />
@@ -1012,7 +1055,7 @@ function LibraryView({
             aria-label="Поиск рецептов"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Найти рецепт по названию…"
+            placeholder="Найти рецепт…"
           />
           {search && (
             <button
@@ -1024,36 +1067,48 @@ function LibraryView({
             </button>
           )}
         </div>
-        <button className="secondary" onClick={onImport}>
-          <Upload size={17} /> Импорт
-        </button>
-        <button
-          className="secondary"
-          disabled={!recipes.length}
-          onClick={() =>
-            onExport(selected.length ? selected : recipes.map((r) => r.id))
-          }
-        >
-          <Download size={17} /> Экспорт{" "}
-          {selected.length > 0 && `(${selected.length})`}
-        </button>
       </div>
-      {tags.length > 0 && (
-        <div className="tags filters">
-          <button className={!tag ? "selected" : ""} onClick={() => setTag("")}>
-            Все рецепты
-          </button>
-          {tags.map((t) => (
+      <div className="library-filter-row">
+        {tags.length > 0 && (
+          <div className="tags filters" aria-label="Фильтр по тегам">
             <button
-              className={tag === t ? "selected" : ""}
-              key={t}
-              onClick={() => setTag(tag === t ? "" : t)}
+              className={!tag ? "selected" : ""}
+              onClick={() => setTag("")}
             >
-              {t}
+              Все рецепты
             </button>
-          ))}
+            {tags.map((t) => (
+              <button
+                className={tag === t ? "selected" : ""}
+                key={t}
+                onClick={() => setTag(tag === t ? "" : t)}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="view-switch" role="group" aria-label="Вид рецептов">
+          <button
+            type="button"
+            aria-label="Плитки"
+            title="Плитки"
+            aria-pressed={layout === "tiles"}
+            onClick={() => setLayout("tiles")}
+          >
+            <LayoutGrid size={18} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label="Список"
+            title="Список"
+            aria-pressed={layout === "list"}
+            onClick={() => setLayout("list")}
+          >
+            <List size={18} aria-hidden="true" />
+          </button>
         </div>
-      )}
+      </div>
       {!recipes.length ? (
         <section className="empty library-empty">
           <div className="empty-art">
@@ -1104,27 +1159,9 @@ function LibraryView({
         </div>
       ) : (
         <>
-          <div className="results-caption">
-            <span>
-              {tag || "Вся коллекция"} · {found.length} рецептов
-            </span>
-            <div className="view-switch" role="group" aria-label="Вид рецептов">
-              <button
-                type="button"
-                aria-pressed={layout === "tiles"}
-                onClick={() => setLayout("tiles")}
-              >
-                <LayoutGrid size={16} aria-hidden="true" /> Плитки
-              </button>
-              <button
-                type="button"
-                aria-pressed={layout === "list"}
-                onClick={() => setLayout("list")}
-              >
-                <List size={16} aria-hidden="true" /> Список
-              </button>
-            </div>
-          </div>
+          {(tag || search) && (
+            <p className="library-result-count">Найдено: {found.length}</p>
+          )}
           <div
             className={`recipe-grid${layout === "list" ? " recipe-list" : ""}`}
           >

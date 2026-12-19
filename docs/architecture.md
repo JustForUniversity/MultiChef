@@ -1,4 +1,4 @@
-# Архитектура MultiChef 0.4.1
+# Архитектура MultiChef 0.4.2
 
 Исходный пакет v0.6.1 дополнен [требованиями от пользователя](requirements-addition.md). React/TypeScript/Vite, Dexie/IndexedDB, AJV, lossless-json и fflate сохранены. Новые зависимости и системные пакеты для этой версии не устанавливались.
 

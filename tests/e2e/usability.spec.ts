@@ -432,3 +432,121 @@ test("exchange trash clears with confirmation, stays empty offline, and allows l
   ).toBeVisible();
   expect((await state(page)).library.recipes).toHaveLength(1);
 });
+
+test("compact library tools and a square floating create button work while scrolling a long mobile collection", async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importRecipes(page);
+  const top = await page.locator(".topbar").boundingBox();
+  expect(top!.height).toBe(58);
+  const transfer = page.getByRole("group", {
+    name: "Импорт и экспорт",
+    exact: true,
+  });
+  for (const name of ["Импорт", "Экспорт"]) {
+    const button = transfer.getByRole("button", { name, exact: true });
+    const box = await button.boundingBox();
+    expect(box!.width).toBeLessThanOrEqual(44);
+    expect(box!.height).toBeLessThanOrEqual(44);
+    expect((await button.textContent())?.trim()).toBe("");
+  }
+  await page
+    .getByRole("checkbox", { name: "Выбрать Гуляш с овощами", exact: true })
+    .check();
+  await transfer
+    .getByRole("button", { name: "Экспорт (1)", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Экспорт рецептов", exact: true }),
+  ).toContainText("Выбрано рецептов: 1");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Отмена", exact: true })
+    .click();
+  const chooserPromise = page.waitForEvent("filechooser");
+  await transfer.getByRole("button", { name: "Импорт", exact: true }).click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({
+    name: "many-recipes.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        kind: "recipe-exchange",
+        schemaVersion: 1,
+        packageId: crypto.randomUUID(),
+        operations: Array.from({ length: 32 }, (_, i) => ({
+          op: "create",
+          recipeId: crypto.randomUUID(),
+          fields: {
+            title: `Рецепт для прокрутки ${i + 1}`,
+            tags: [`Длинный тег ${i + 1}`],
+          },
+        })),
+      }),
+    ),
+  });
+  await expect(
+    page.getByRole("dialog", { name: "Предпросмотр импорта", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Применить пакет", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Список", exact: true }).click();
+  await expect(page.locator(".recipe-list .recipe-card")).toHaveCount(34);
+  expect(
+    (await page.locator(".recipe-card").first().boundingBox())!.y,
+  ).toBeLessThan(300);
+  await page.screenshot({
+    path: `reports/usability-compact-library-${browserName}.png`,
+  });
+  expect(
+    await page
+      .locator(".filters")
+      .evaluate((el) => el.scrollWidth > el.clientWidth),
+  ).toBe(true);
+  const fab = page.getByRole("button", { name: "Новый рецепт", exact: true });
+  expect((await fab.textContent())?.trim()).toBe("");
+  const before = await fab.boundingBox();
+  await page.evaluate(() =>
+    window.scrollTo(0, document.documentElement.scrollHeight),
+  );
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(1000);
+  const after = await fab.boundingBox();
+  expect(Math.abs(after!.y - before!.y)).toBeLessThan(2);
+  expect(after!.width).toBe(after!.height);
+  expect(after!.x).toBeLessThan(25);
+  const navigation = await page.locator(".bottom-nav").boundingBox();
+  expect(after!.y + after!.height).toBeLessThan(navigation!.y - 8);
+  const last = await page.locator(".recipe-card").last().boundingBox();
+  expect(last!.y + last!.height).toBeLessThan(after!.y);
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  // A shopping notification must not cover the floating create button.
+  await page
+    .getByRole("button", { name: "Открыть Гуляш с овощами", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Все в покупки", exact: true })
+    .click();
+  await expect(page.locator(".toast")).toBeVisible();
+  await page.getByRole("button", { name: "Все рецепты", exact: true }).click();
+  const toast = await page.locator(".toast").boundingBox(),
+    button = await fab.boundingBox();
+  expect(toast!.y + toast!.height).toBeLessThanOrEqual(button!.y);
+  await page.evaluate(() =>
+    window.scrollTo(0, document.documentElement.scrollHeight),
+  );
+  await fab.click();
+  await expect(
+    page.getByRole("textbox", { name: "Название рецепта", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".new-recipe-floating")).toHaveCount(0);
+  expect((await page.locator(".topbar").boundingBox())!.height).toBe(58);
+});
