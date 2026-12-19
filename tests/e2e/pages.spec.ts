@@ -52,7 +52,13 @@ test("nested GitHub Pages build installs its scoped worker and opens offline wit
   await expect(
     page.getByRole("button", { name: "Открыть Офлайн на Pages", exact: true }),
   ).toBeVisible();
+  await page.evaluate(() =>
+    localStorage.setItem("multichef-dropbox-app-key", "previous-saved-app-key"),
+  );
   await page.getByRole("button", { name: "Обмен", exact: true }).click();
+  await expect(
+    page.getByRole("textbox", { name: "App key Dropbox" }),
+  ).toHaveValue(process.env.VITE_DROPBOX_APP_KEY || "previous-saved-app-key");
   await expect(
     page.getByRole("link", { name: "Скачать схему формата" }),
   ).toHaveAttribute("href", "/MultiChef/recipe-exchange.schema.json");

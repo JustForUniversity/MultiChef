@@ -18,16 +18,17 @@ type Props = {
   run: (fn: () => Promise<void>) => Promise<void>;
 };
 const configuredKey = () => {
+  // A published app change takes precedence over a key saved by an older release.
+  // Existing refresh credentials retain their own appKey until explicit disconnect.
+  const bundled = import.meta.env.VITE_DROPBOX_APP_KEY;
+  if (bundled) return bundled;
   try {
-    return (
-      localStorage.getItem("multichef-dropbox-app-key") ||
-      import.meta.env.VITE_DROPBOX_APP_KEY ||
-      ""
-    );
+    return localStorage.getItem("multichef-dropbox-app-key") || "";
   } catch {
     return "";
   }
 };
+
 export function DropboxPanel({ root, busy, run }: Props) {
   const [appKey, setAppKey] = useState(configuredKey),
     [authorized, setAuthorized] = useState(hasDropboxAccess),
