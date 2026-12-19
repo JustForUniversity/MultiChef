@@ -2,8 +2,15 @@ import { afterEach, expect, it } from "vitest";
 import { DropboxAPI } from "./dropbox-memory";
 import { AppDB, load, mutate, commit } from "../src/store";
 import { initializeReplica, attachCloud, syncCloud } from "../src/cloud-sync";
+import { createBackup, readBackup } from "../src/backup";
 import { uid } from "../src/domain";
-import { objectConflicts, project, resolveObject } from "../src/replica";
+import {
+  objectConflicts,
+  project,
+  resolveObject,
+  trash,
+  clearTrash,
+} from "../src/replica";
 import { recipe, png } from "./helpers";
 import { imageBlob, decode64 } from "../src/exchange";
 const databases: AppDB[] = [];
@@ -164,3 +171,51 @@ it("lost Dropbox upload response survives reopen, and another account cannot rec
   expect(api.writes.filter((p) => p.includes(pending.fileId))).toHaveLength(1);
 });
 const r = await recipe();
+
+it("trash clearing syncs between Dropbox replicas and survives ZIP while retaining historical photos", async () => {
+  const api = new DropboxAPI(),
+    a = database(),
+    b = database();
+  const item = await recipe("Удаляемый рецепт"),
+    blob = await imageBlob(decode64(png), "image/png");
+  item.photos = [{ id: uid(), hash: blob.hash, mime: blob.mime }];
+  await initializeReplica(a);
+  await mutate(
+    (s) => {
+      s.library.recipes = [item];
+      s.library.shopping = [{ id: uid(), name: "Соль", done: false }];
+    },
+    undefined,
+    a,
+    [blob],
+  );
+  await attachCloud(api.transport(), undefined, a);
+  await syncCloud(api.transport(), a);
+  await attachCloud(api.transport(), (await api.transport().folders())[0], b);
+  await syncCloud(api.transport(), b);
+  await mutate(
+    (s) => {
+      s.library.recipes = [];
+      s.library.shopping = [];
+    },
+    undefined,
+    a,
+  );
+  await syncCloud(api.transport(), a);
+  await syncCloud(api.transport(), b);
+  expect(trash((await load(b)).replica!)).toHaveLength(2);
+  const s = await load(a);
+  s.replica = await clearTrash(s.replica!);
+  s.library = project(s.replica);
+  await commit(s, s.version, [], a, { replicaOnly: true });
+  await syncCloud(api.transport(), a);
+  await syncCloud(api.transport(), b);
+  expect(trash((await load(b)).replica!)).toEqual([]);
+  expect((await b.blobs.get(blob.hash))?.bytes).toEqual(blob.bytes);
+  const saved = await createBackup(await load(b), (hash) => b.blobs.get(hash));
+  const restored = await readBackup(saved);
+  expect(trash(restored.replica!)).toEqual([]);
+  expect(restored.blobs.find((b) => b.hash === blob.hash)?.bytes).toEqual(
+    blob.bytes,
+  );
+});

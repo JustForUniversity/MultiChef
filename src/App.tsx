@@ -416,16 +416,28 @@ export default function App() {
                   ? "Готовьте в своём ритме"
                   : "Ваши данные под контролем"}
           </span>
-          <span className="top-status">
-            <span className="status-dot" />{" "}
-            {busy
-              ? "Выполняется действие…"
-              : awaitingCloud
-                ? `Сохранено локально · ожидает ${cloudName(root.cloud?.provider)}`
-                : root.cloud
-                  ? `Локальное хранение · ${cloudName(root.cloud?.provider)}`
-                  : "Локальное хранение"}
-          </span>
+          <div className="topbar-actions">
+            <span className="top-status">
+              <span className="status-dot" />{" "}
+              {busy
+                ? "Выполняется действие…"
+                : awaitingCloud
+                  ? `Сохранено локально · ожидает ${cloudName(root.cloud?.provider)}`
+                  : root.cloud
+                    ? `Локальное хранение · ${cloudName(root.cloud?.provider)}`
+                    : "Локальное хранение"}
+            </span>
+            <button
+              className={`icon-button top-settings${active === "settings" ? " active" : ""}`}
+              type="button"
+              aria-label="Обмен"
+              title="Хранение и обмен"
+              aria-current={active === "settings" ? "page" : undefined}
+              onClick={() => navigate("settings")}
+            >
+              <Settings size={21} aria-hidden="true" />
+            </button>
+          </div>
         </div>
         {error && (
           <div className="banner error" role="alert">
@@ -604,16 +616,18 @@ export default function App() {
         )}
       </main>
       <nav className="bottom-nav">
-        {nav.map((n) => (
-          <button
-            key={n.view}
-            className={active === n.view ? "active" : ""}
-            onClick={() => navigate(n.view)}
-          >
-            <n.icon size={21} />
-            <span>{n.view === "settings" ? "Обмен" : n.label}</span>
-          </button>
-        ))}
+        {nav
+          .filter((n) => n.view !== "settings")
+          .map((n) => (
+            <button
+              key={n.view}
+              className={active === n.view ? "active" : ""}
+              onClick={() => navigate(n.view)}
+            >
+              <n.icon size={21} />
+              <span>{n.label}</span>
+            </button>
+          ))}
       </nav>
       {toast && (
         <div className="toast" role="status">

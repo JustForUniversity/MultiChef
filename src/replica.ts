@@ -288,11 +288,23 @@ export async function resolveObject(
   next.preferred[key] = r.id;
   return next;
 }
-export function trash(
-  replica: Replica,
-): { key: ObjectKey; deleted: Revision; previous: Revision }[] {
-  const result: { key: ObjectKey; deleted: Revision; previous: Revision }[] =
-    [];
+export type TrashItem = {
+  key: ObjectKey;
+  deleted: Revision;
+  previous: Revision;
+  deletionIds: string[];
+};
+// Confirming an already deleted object creates a null child of null heads.
+// This closes its user-facing trash entry without removing causal history.
+function clearedDeletion(replica: Replica, r: Revision): boolean {
+  return (
+    r.value === null &&
+    r.parents.length > 0 &&
+    r.parents.every((id) => replica.revisions[id]?.value === null)
+  );
+}
+export function trash(replica: Replica): TrashItem[] {
+  const result: TrashItem[] = [];
   for (const [key, rows] of heads(replica)) {
     if (
       isConflict(rows) ||
@@ -300,21 +312,54 @@ export function trash(
       !/^(recipe|shopping):/.test(key)
     )
       continue;
-    const queue = [...rows[0].parents],
+    const available = rows.filter((r) => !clearedDeletion(replica, r));
+    if (!available.length) continue;
+    const deleted = available[0];
+    const queue = [...deleted.parents],
       seen = new Set<string>();
     for (let i = 0; i < queue.length; i++) {
-      const p = replica.revisions[queue[i]];
-      if (!p || seen.has(p.id)) continue;
-      seen.add(p.id);
-      if (p.value !== null) {
-        result.push({ key, deleted: rows[0], previous: p });
+      const previous = replica.revisions[queue[i]];
+      if (!previous || seen.has(previous.id)) continue;
+      seen.add(previous.id);
+      if (previous.value !== null) {
+        result.push({
+          key,
+          deleted,
+          previous,
+          deletionIds: rows.map((r) => r.id),
+        });
         break;
       }
-      queue.push(...p.parents);
+      queue.push(...previous.parents);
     }
   }
   return result;
 }
+export async function clearTrash(
+  replica: Replica,
+  observed: TrashItem[] = trash(replica),
+): Promise<Replica> {
+  const tips = heads(replica),
+    current = new Map(trash(replica).map((item) => [item.key, item]));
+  const next = structuredClone(replica);
+  for (const item of observed) {
+    const actual = current.get(item.key);
+    if (
+      !actual ||
+      canonical(actual.deletionIds) !== canonical(item.deletionIds)
+    )
+      throw Error("Корзина изменилась. Проверьте список и повторите очистку.");
+    const r = await revision(
+      item.key,
+      tips.get(item.key)!.map((row) => row.id),
+      null,
+    );
+    next.revisions[r.id] = r;
+    next.preferred[item.key] = r.id;
+  }
+  return next;
+}
+
 export async function restoreObject(
   replica: Replica,
   key: ObjectKey,

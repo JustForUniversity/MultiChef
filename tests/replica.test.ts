@@ -11,6 +11,7 @@ import {
   resolveObject,
   restoreObject,
   trash,
+  clearTrash,
   checkGraph,
   revision,
 } from "../src/replica";
@@ -223,4 +224,92 @@ it("joins import protection monotonically and retains both concurrent receipt ha
     hashB,
     "c".repeat(64),
   ]);
+});
+
+it("clears user-facing trash while preserving history, merges idempotently and never revives from an old replica", async () => {
+  const { base } = await setup();
+  const deleted = await change(base, (l) => {
+    l.recipes = [];
+  });
+  const observed = trash(deleted);
+  expect(observed).toHaveLength(2);
+  const cleared = await clearTrash(deleted, observed);
+  expect(trash(cleared)).toEqual([]);
+  expect(project(cleared).recipes).toEqual([]);
+  for (const [id, r] of Object.entries(deleted.revisions))
+    expect(cleared.revisions[id]).toEqual(r);
+  const independent = await clearTrash(deleted, observed);
+  expect(Object.keys(cleared.revisions).sort()).toEqual(
+    Object.keys(independent.revisions).sort(),
+  );
+  const replayed = await mergeRevisions(cleared, Object.values(base.revisions));
+  expect(trash(replayed)).toEqual([]);
+  expect(project(replayed).recipes).toEqual([]);
+  await expect(restoreObject(replayed, observed[0].key)).rejects.toThrow(
+    "больше не находится",
+  );
+  await checkGraph(replayed);
+});
+it("clears only observed deletions and rejects stale observations without mutating the replica", async () => {
+  const { base } = await setup();
+  const [first, second] = project(base).recipes;
+  const deleted = await change(base, (l) => {
+    l.recipes = l.recipes.filter((r) => r.id !== first.id);
+  });
+  const observed = trash(deleted);
+  const moreDeleted = await change(deleted, (l) => {
+    l.recipes = [];
+  });
+  const cleared = await clearTrash(moreDeleted, observed);
+  expect(trash(cleared).map((item) => item.key)).toEqual([
+    `recipe:${second.id}`,
+  ]);
+  const restored = await restoreObject(deleted, `recipe:${first.id}`);
+  const before = structuredClone(restored);
+  await expect(clearTrash(restored, observed)).rejects.toThrow(
+    "Корзина изменилась",
+  );
+  expect(restored).toEqual(before);
+  const againDeleted = await change(restored, (l) => {
+    l.recipes = l.recipes.filter((r) => r.id !== first.id);
+  });
+  expect(trash(againDeleted)).toHaveLength(1);
+  await expect(clearTrash(againDeleted, observed)).rejects.toThrow(
+    "Корзина изменилась",
+  );
+});
+it("keeps offline edits/restores as conflicts and a later independent deletion visible after an earlier clear", async () => {
+  const { base } = await setup();
+  const id = project(base).recipes[0].id;
+  const deleted = await change(base, (l) => {
+    l.recipes = l.recipes.filter((r) => r.id !== id);
+  });
+  const cleared = await clearTrash(deleted);
+  const edited = await change(base, (l) => {
+    l.recipes.find((r) => r.id === id)!.title = "Поздняя офлайн-правка";
+  });
+  const editMerged = await mergeRevisions(
+    cleared,
+    Object.values(edited.revisions),
+  );
+  expect(objectConflicts(editMerged)).toHaveLength(1);
+  const offlineRestored = await restoreObject(deleted, `recipe:${id}`);
+  expect(
+    objectConflicts(
+      await mergeRevisions(cleared, Object.values(offlineRestored.revisions)),
+    ),
+  ).toHaveLength(1);
+  const laterDeleted = await change(edited, (l) => {
+    l.recipes = l.recipes.filter((r) => r.id !== id);
+  });
+  const merged = await mergeRevisions(
+    cleared,
+    Object.values(laterDeleted.revisions),
+  );
+  expect(objectConflicts(merged)).toHaveLength(0);
+  expect(trash(merged)).toHaveLength(1);
+  expect(
+    (trash(merged)[0].previous.value as import("../src/domain").Recipe).title,
+  ).toBe("Поздняя офлайн-правка");
+  expect(trash(await clearTrash(merged))).toEqual([]);
 });

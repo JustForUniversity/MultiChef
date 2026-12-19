@@ -2066,3 +2066,39 @@ details[open] > summary {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-width: 0;
+  margin-left: auto;
+}
+.topbar-actions .top-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.top-settings {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  color: var(--green);
+}
+.top-settings.active {
+  background: #e2e9d6;
+}
+@media (max-width: 650px) {
+  .topbar:before {
+    flex-shrink: 0;
+    margin-right: 12px;
+  }
+  .topbar-actions {
+    gap: 7px;
+  }
+  .bottom-nav button {
+    flex: 1;
+  }
+}

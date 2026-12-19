@@ -1,4 +1,4 @@
-# Архитектура MultiChef 0.4.0
+# Архитектура MultiChef 0.4.1
 
 Исходный пакет v0.6.1 дополнен [требованиями от пользователя](requirements-addition.md). React/TypeScript/Vite, Dexie/IndexedDB, AJV, lossless-json и fflate сохранены. Новые зависимости и системные пакеты для этой версии не устанавливались.
 
@@ -7,7 +7,7 @@
 - `domain.ts`: рецепты, покупки, десятичная арифметика, готовка и таймеры.
 - `validation.ts`, `exchange.ts`: сохранённая модель и внешний JSON v1; строгий разбор, preview, ссылки, ревизии и изображения.
 - `store.ts`: IndexedDB, optimistic version guard, транзакции библиотеки/ревизий/фото/черновиков.
-- `replica.ts`: чистый причинный граф ревизий объектов, проекция, конфликты, tombstones и корзина.
+- `replica.ts`: чистый причинный граф ревизий объектов, проекция, конфликты, tombstones и корзина. Подтверждённое удаление закрывает запись корзины без удаления графа.
 - `cloud-sync.ts`: долговечная подготовка, повтор публикации, получение/объединение, привязка аккаунта и библиотеки.
 - `cloud-transport.ts`, `cloud-provider.ts`: интерфейс и выбор провайдера; `drive.ts`/`google-auth.ts` и `dropbox.ts`/`dropbox-auth.ts`: REST и OAuth.
 - `dropbox-credentials.ts`: отдельная IndexedDB разрешения Dropbox, исключённая из копий и протокола библиотеки. `dropbox-auth.ts` обновляет access token из refresh token, не блокируя офлайн-старт.

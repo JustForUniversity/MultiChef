@@ -17,6 +17,7 @@ import {
   project,
   resolveObject,
   restoreObject,
+  clearTrash,
   trash,
 } from "./replica";
 import type { ObjectKey, Revision } from "./replica";
@@ -454,11 +455,45 @@ export function ReplicaPanel({ root, busy, run }: Props) {
         </section>
       )}
       <section className="panel" data-testid="trash">
-        <h2>Корзина · {deleted.length}</h2>
+        <div className="section-heading">
+          <h2>Корзина · {deleted.length}</h2>
+          <button
+            className="secondary danger"
+            disabled={busy || !deleted.length}
+            onClick={() => {
+              if (
+                confirm(
+                  `Очистить корзину (${deleted.length})? Восстановление этих объектов из корзины станет недоступно. История обмена сохраняется.`,
+                )
+              )
+                void run(async () => {
+                  const state = await load();
+                  if (state.library.id !== replica.libraryId)
+                    throw Error(
+                      "Библиотека изменилась. Проверьте корзину и повторите очистку.",
+                    );
+                  state.replica = await clearTrash(state.replica!, deleted);
+                  state.library = project(state.replica);
+                  await commit(state, state.version, [], db, {
+                    replicaOnly: true,
+                  });
+                  window.dispatchEvent(
+                    new CustomEvent("multichef-saved", {
+                      detail: { syncNeeded: true },
+                    }),
+                  );
+                });
+            }}
+          >
+            Очистить корзину
+          </button>
+        </div>
         <p className="caption">
-          Удаления передаются другим устройствам. Автоматической очистки корзины
-          и технической истории пока нет.
+          Очистка передаётся другим устройствам и убирает возможность
+          восстановления из корзины. Сохранённые резервные копии и история
+          обмена остаются.
         </p>
+        {!deleted.length && <p>Корзина пуста.</p>}
         {deleted.map((item) => (
           <div className="copy-row" key={item.key}>
             <strong>{label([item.previous])}</strong>
