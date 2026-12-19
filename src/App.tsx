@@ -10,6 +10,8 @@ import {
   Download,
   Flame,
   Leaf,
+  LayoutGrid,
+  List,
   Plus,
   Search,
   Settings,
@@ -65,6 +67,9 @@ import { cloudName } from "./cloud-provider";
 import { objectConflicts, heads, isConflict } from "./replica";
 import { CloudPanel, ReplicaPanel } from "./CloudPanel";
 import { download, duration, Field, Modal } from "./ui";
+import { useLocalPreference } from "./preferences";
+import { bulkShopping } from "./shopping";
+import { RecipeSection, RecipeGroups, RecipeDetails } from "./RecipeSection";
 type View =
   "library" | "shopping" | "cooking" | "settings" | "recipe" | "editor";
 function fieldSummary(value: unknown): string {
@@ -497,6 +502,7 @@ export default function App() {
         {view === "recipe" &&
           (recipe ? (
             <RecipeView
+              key={recipe.id}
               recipe={recipe}
               locked={
                 !!root.replica &&
@@ -575,7 +581,7 @@ export default function App() {
             }}
           />
         )}
-        {view === "shopping" && <Shopping root={root} run={run} />}
+        {view === "shopping" && <Shopping root={root} busy={busy} run={run} />}
         {view === "cooking" && (
           <CookingView
             root={root}
@@ -953,6 +959,11 @@ function LibraryView({
   onExport: (ids: string[]) => void;
   onImport: () => void;
 }) {
+  const [layout, setLayout] = useLocalPreference<"tiles" | "list">(
+    "multichef-recipe-layout",
+    "tiles",
+    ["tiles", "list"],
+  );
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
@@ -1080,9 +1091,29 @@ function LibraryView({
       ) : (
         <>
           <div className="results-caption">
-            {tag || "Вся коллекция"} <span>{found.length} рецептов</span>
+            <span>
+              {tag || "Вся коллекция"} · {found.length} рецептов
+            </span>
+            <div className="view-switch" role="group" aria-label="Вид рецептов">
+              <button
+                type="button"
+                aria-pressed={layout === "tiles"}
+                onClick={() => setLayout("tiles")}
+              >
+                <LayoutGrid size={16} aria-hidden="true" /> Плитки
+              </button>
+              <button
+                type="button"
+                aria-pressed={layout === "list"}
+                onClick={() => setLayout("list")}
+              >
+                <List size={16} aria-hidden="true" /> Список
+              </button>
+            </div>
           </div>
-          <div className="recipe-grid">
+          <div
+            className={`recipe-grid${layout === "list" ? " recipe-list" : ""}`}
+          >
             {found.map((r, index) => (
               <article className="recipe-card" key={r.id}>
                 <button
@@ -1188,7 +1219,6 @@ function RecipeView({
             ))}
           </div>
           <h1>{r.title}</h1>
-          {r.description && <p className="preserve">{r.description}</p>}
         </div>
         <div className="row">
           <button className="secondary" disabled={locked} onClick={onEdit}>
@@ -1218,23 +1248,39 @@ function RecipeView({
           обмен».
         </p>
       )}
+      {r.description && (
+        <RecipeSection
+          title="Описание"
+          preferenceKey={`multichef-recipe:${r.id}:description`}
+        >
+          <p className="preserve">{r.description}</p>
+        </RecipeSection>
+      )}
       {r.photos.length > 0 && (
-        <details className="panel compact">
-          <summary>Фотографии · {r.photos.length}</summary>
+        <RecipeDetails
+          className="panel compact"
+          preferenceKey={`multichef-recipe:${r.id}:photos`}
+          summary={<>Фотографии · {r.photos.length}</>}
+        >
           <div className="photo-gallery">
             {r.photos.map((p) => (
               <Photo key={p.id} hash={p.hash} mime={p.mime} />
             ))}
           </div>
-        </details>
+        </RecipeDetails>
       )}
-      <details className="panel compact experience">
-        <summary>
-          Предыдущий опыт{" "}
-          <span className="muted">
-            {r.notes.length ? `· ${r.notes.length}` : "· ваши наблюдения"}
-          </span>
-        </summary>
+      <RecipeDetails
+        className="panel compact experience"
+        preferenceKey={`multichef-recipe:${r.id}:notes`}
+        summary={
+          <>
+            Предыдущий опыт{" "}
+            <span className="muted">
+              {r.notes.length ? `· ${r.notes.length}` : "· ваши наблюдения"}
+            </span>
+          </>
+        }
+      >
         {r.notes.map((n) => (
           <div className="note" key={n.id}>
             <small>
@@ -1261,31 +1307,29 @@ function RecipeView({
         >
           Сохранить наблюдение
         </button>
-      </details>
+      </RecipeDetails>
       <div className="recipe-columns">
         {r.ingredients.length > 0 && (
-          <section className="panel ingredients-panel" id="ingredients">
-            <div className="section-heading">
-              <h2>Ингредиенты</h2>
+          <RecipeSection
+            className="panel ingredients-panel"
+            id="ingredients"
+            title="Ингредиенты"
+            preferenceKey={`multichef-recipe:${r.id}:ingredients`}
+            actions={
               <button
                 className="text-button"
                 onClick={() => onAdd(r.ingredients)}
               >
                 <Plus size={17} /> Все в покупки
               </button>
-            </div>
-            {r.ingredients.map((i, index) => (
-              <div key={i.id}>
-                {i.groupId &&
-                  (index === 0 ||
-                    r.ingredients[index - 1].groupId !== i.groupId) && (
-                    <h3>
-                      {
-                        r.ingredientGroups.find((g) => g.id === i.groupId)
-                          ?.title
-                      }
-                    </h3>
-                  )}
+            }
+          >
+            <RecipeGroups
+              items={r.ingredients}
+              groups={r.ingredientGroups}
+              preferenceKey={`multichef-recipe:${r.id}:ingredients`}
+            >
+              {(i) => (
                 <div className="ingredient-row">
                   <div>
                     <strong>{i.name}</strong>
@@ -1300,33 +1344,34 @@ function RecipeView({
                     <Plus size={17} />
                   </button>
                 </div>
-              </div>
-            ))}
-          </section>
+              )}
+            </RecipeGroups>
+          </RecipeSection>
         )}
-        <section className="panel instructions">
-          <div className="section-heading">
-            <h2>Приготовление</h2>
-            {r.actions.length > 0 && (
+        <RecipeSection
+          className="panel instructions"
+          title="Приготовление"
+          preferenceKey={`multichef-recipe:${r.id}:actions`}
+          actions={
+            r.actions.length > 0 ? (
               <button className="primary" onClick={onStart}>
                 <Flame size={17} /> Начать готовить
               </button>
-            )}
-          </div>
+            ) : undefined
+          }
+        >
           {!r.actions.length && (
             <p className="muted">
               Добавьте шаги в редакторе, чтобы начать готовку с отметками и
               таймерами.
             </p>
           )}
-          {r.actions.map((a, index) => (
-            <div key={a.id}>
-              {a.groupId &&
-                (index === 0 || r.actions[index - 1].groupId !== a.groupId) && (
-                  <h3>
-                    {r.actionGroups.find((g) => g.id === a.groupId)?.title}
-                  </h3>
-                )}
+          <RecipeGroups
+            items={r.actions}
+            groups={r.actionGroups}
+            preferenceKey={`multichef-recipe:${r.id}:actions`}
+          >
+            {(a, index) => (
               <div className="read-step">
                 <span className="step-number">{index + 1}</span>
                 <div>
@@ -1349,13 +1394,15 @@ function RecipeView({
                   )}
                 </div>
               </div>
-            </div>
-          ))}
-        </section>
+            )}
+          </RecipeGroups>
+        </RecipeSection>
       </div>
       {r.sources.length > 0 && (
-        <section className="panel">
-          <h3>Источники</h3>
+        <RecipeSection
+          title="Источники"
+          preferenceKey={`multichef-recipe:${r.id}:sources`}
+        >
           {r.sources.map((s, i) => (
             <p key={i}>
               {/^https?:\/\//i.test(s) ? (
@@ -1367,16 +1414,18 @@ function RecipeView({
               )}
             </p>
           ))}
-        </section>
+        </RecipeSection>
       )}
     </div>
   );
 }
 function Shopping({
   root,
+  busy,
   run,
 }: {
   root: Root;
+  busy: boolean;
   run: (fn: () => Promise<void>) => Promise<void>;
 }) {
   const [name, setName] = useState("");
@@ -1390,6 +1439,7 @@ function Shopping({
           .map(([key]) => key.slice(9))
       : [],
   );
+  const unfinished = root.library.shopping.filter((entry) => !entry.done);
   const change = (ids: string[], fn: (s: Entry) => void) =>
     run(async () => {
       await mutate((s) => {
@@ -1408,6 +1458,41 @@ function Shopping({
             </span>
           </h1>
           <p>Из рецептов и от себя. Всё в одном списке.</p>
+        </div>
+        <div className="row shopping-actions">
+          <button
+            className="secondary"
+            disabled={
+              busy ||
+              !unfinished.length ||
+              unfinished.some((entry) => conflicted.has(entry.id))
+            }
+            onClick={() =>
+              void run(async () => {
+                await bulkShopping(unfinished, "complete");
+              })
+            }
+          >
+            <Check size={17} aria-hidden="true" /> Всё куплено
+          </button>
+          <button
+            className="secondary danger"
+            disabled={
+              busy || !root.library.shopping.length || conflicted.size > 0
+            }
+            onClick={() => {
+              if (
+                confirm(
+                  "Очистить весь список покупок? Будут удалены и отмеченные, и ещё не купленные позиции.",
+                )
+              )
+                void run(async () => {
+                  await bulkShopping(root.library.shopping, "clear");
+                });
+            }}
+          >
+            <Trash2 size={17} aria-hidden="true" /> Очистить список
+          </button>
         </div>
       </div>
       <form

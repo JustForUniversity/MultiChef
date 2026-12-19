@@ -1925,3 +1925,144 @@ details[open] > summary {
   max-width: 100%;
   min-width: 0;
 }
+
+.results-caption {
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.view-switch {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+}
+.view-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  color: var(--green);
+  background: transparent;
+  font-size: 12px;
+}
+.view-switch button[aria-pressed="true"] {
+  background: #e2e9d6;
+  font-weight: 650;
+}
+.recipe-grid.recipe-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.recipe-list .card-open {
+  display: flex;
+  align-items: center;
+}
+.recipe-list .card-visual {
+  flex: 0 0 80px;
+  width: 80px;
+  height: 80px;
+  border-radius: 8px;
+  margin: 12px 0 12px 12px;
+}
+.recipe-list .card-visual::after {
+  inset: 6px;
+}
+.recipe-list .card-visual > svg {
+  width: 34px;
+  height: 34px;
+}
+.recipe-list .card-visual > span {
+  display: none;
+}
+.recipe-list .card-body {
+  flex: 1;
+  min-width: 0;
+  padding: 13px 44px 13px 14px;
+}
+.recipe-list .card-body h2 {
+  margin: 6px 0;
+  font-size: 20px;
+}
+.recipe-list .card-body > p {
+  margin: 6px 0;
+}
+.recipe-list .card-meta {
+  border: 0;
+  margin-top: 8px;
+  padding: 0;
+  font-size: 10px;
+}
+.shopping-actions {
+  gap: 8px;
+}
+@media (max-width: 650px) {
+  .recipe-list .card-visual {
+    flex-basis: 64px;
+    width: 64px;
+    height: 64px;
+    margin-left: 10px;
+  }
+  .recipe-list .card-body {
+    padding-left: 11px;
+    padding-right: 35px;
+  }
+  .recipe-list .card-body h2 {
+    font-size: 18px;
+  }
+  .shopping-actions {
+    width: 100%;
+  }
+  .shopping-actions button {
+    flex: 1;
+    padding: 10px 9px;
+    font-size: 12px;
+  }
+}
+
+.recipe-section > .section-heading {
+  margin-bottom: 0;
+}
+.recipe-section > div:not([hidden]):last-child {
+  margin-top: 14px;
+}
+.recipe-section > .section-heading h2,
+.recipe-section > .section-heading h3 {
+  min-width: 0;
+  margin: 0;
+}
+.section-toggle {
+  display: inline-flex;
+  align-items: center;
+  text-align: left;
+  gap: 9px;
+  min-height: 44px;
+  padding: 4px 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+}
+.section-toggle svg {
+  flex-shrink: 0;
+  transition: transform 0.15s;
+}
+.section-toggle[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+.recipe-group {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  margin-top: 12px;
+}
+.recipe-group .section-toggle {
+  font-size: 14px;
+}
+.section-toggle {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

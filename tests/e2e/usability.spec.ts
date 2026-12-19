@@ -1,0 +1,276 @@
+import { test, expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import fs from "node:fs/promises";
+import path from "node:path";
+async function importRecipes(page: Page, file = "03-batch.json") {
+  await page.goto("/");
+  await page
+    .locator('input[type=file][accept=".json,application/json"]')
+    .setInputFiles(path.resolve("fixtures", file));
+  await expect(
+    page.getByRole("dialog", { name: "Предпросмотр импорта" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Применить пакет", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+async function state(page: Page) {
+  return page.evaluate(async () => {
+    const open = indexedDB.open("multichef-v1");
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    try {
+      return await new Promise<any>((resolve, reject) => {
+        const r = db.transaction("state").objectStore("state").get("root");
+        r.onsuccess = () => resolve(r.result);
+        r.onerror = () => reject(r.error);
+      });
+    } finally {
+      db.close();
+    }
+  });
+}
+test("mobile recipe list keeps selection and filters, remembers the layout and opens offline", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importRecipes(page);
+  await page
+    .getByRole("checkbox", { name: "Выбрать Гуляш с овощами", exact: true })
+    .check();
+  await page.getByRole("textbox", { name: "Поиск рецептов" }).fill("Гуляш");
+  await page.getByRole("button", { name: "Список", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Список", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".recipe-list .recipe-card")).toHaveCount(1);
+  await expect(
+    page.getByRole("textbox", { name: "Поиск рецептов" }),
+  ).toHaveValue("Гуляш");
+  await expect(
+    page.getByRole("checkbox", {
+      name: "Выбрать Гуляш с овощами",
+      exact: true,
+    }),
+  ).toBeChecked();
+  await expect(
+    page.getByRole("button", { name: "Экспорт (1)", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Плитки", exact: true }).click();
+  await expect(page.locator(".recipe-list")).toHaveCount(0);
+  await expect(
+    page.getByRole("checkbox", {
+      name: "Выбрать Гуляш с овощами",
+      exact: true,
+    }),
+  ).toBeChecked();
+  await page.getByRole("button", { name: "Список", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Очистить поиск", exact: true })
+    .click();
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect(page.locator(".recipe-list .recipe-card")).toHaveCount(2);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator(".recipe-list .recipe-card")).toHaveCount(2);
+  await page
+    .getByRole("button", { name: "Открыть Гуляш с овощами", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Гуляш с овощами", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Все рецепты", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Список", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await fs.mkdir("reports", { recursive: true });
+  await page.screenshot({
+    path: `reports/usability-list-${browserName}.png`,
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+test("recipe sections and ingredient/action groups collapse independently, persist and leave cooking intact", async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importRecipes(page, "02-full.json");
+  const open = () =>
+    page
+      .getByRole("button", { name: "Открыть Гуляш с овощами", exact: true })
+      .click();
+  await open();
+  const ingredients = page.locator(".ingredients-panel");
+  const instructions = page.locator(".instructions");
+  const ingredientToggle = ingredients.getByRole("button", {
+    name: "Ингредиенты",
+    exact: true,
+  });
+  const instructionToggle = instructions
+    .locator(":scope > .section-heading")
+    .getByRole("button", { name: "Приготовление", exact: true });
+  await ingredients
+    .getByRole("button", { name: "Основа", exact: true })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("button", { name: "В покупки: Говядина", exact: true }),
+  ).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "В покупки: Лук", exact: true }),
+  ).toBeVisible();
+  await ingredientToggle.click();
+  await expect(ingredientToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    page.getByRole("button", { name: "В покупки: Лук", exact: true }),
+  ).toBeHidden();
+  await instructions
+    .getByRole("button", { name: "Подача", exact: true })
+    .click();
+  await expect(page.locator(".read-step").nth(3)).toBeHidden();
+  await expect(page.locator(".read-step").first()).toBeVisible();
+  await expect(page.locator(".read-step .step-number").nth(2)).toHaveText("3");
+  await instructionToggle.click();
+  await expect(page.locator(".read-step").first()).toBeHidden();
+  await instructionToggle.click();
+  await expect(page.locator(".read-step").nth(3)).toBeHidden();
+  await page.getByRole("button", { name: "Описание", exact: true }).click();
+  await page.getByRole("button", { name: "Источники", exact: true }).click();
+  await page.getByText("Фотографии · 1", { exact: true }).click();
+  await page.getByText("Предыдущий опыт", { exact: false }).first().click();
+  await expect(page.getByRole("textbox", { name: "Новый опыт" })).toBeVisible();
+  await page.reload();
+  await open();
+  await expect(ingredientToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    page.getByRole("button", { name: "Описание", exact: true }),
+  ).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    page.getByRole("button", { name: "Источники", exact: true }),
+  ).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("textbox", { name: "Новый опыт" })).toBeVisible();
+  await expect(page.locator(".photo-gallery img")).toBeVisible();
+  await ingredientToggle.click();
+  await expect(
+    ingredients.getByRole("button", { name: "Основа", exact: true }).first(),
+  ).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    page.getByRole("button", { name: "В покупки: Лук", exact: true }),
+  ).toBeVisible();
+  await ingredients
+    .getByRole("button", { name: "Основа", exact: true })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("button", { name: "В покупки: Говядина", exact: true }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: `reports/usability-sections-${browserName}.png`,
+    fullPage: true,
+  });
+  await page
+    .getByRole("button", { name: "Начать готовить", exact: true })
+    .click();
+  await expect(page.locator(".cook-step")).toHaveCount(4);
+  await page
+    .getByRole("button", { name: "Ингредиенты и фото", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog").getByText("Говядина", { exact: false }),
+  ).toBeVisible();
+});
+test("bulk shopping completes every contribution, survives reload, cancels clearing and clears both pending and done entries", async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importRecipes(page);
+  await page
+    .getByRole("button", { name: "Открыть Гуляш с овощами", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Все в покупки", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "В покупки: Говядина", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Покупки", exact: true }).click();
+  await page.getByRole("textbox", { name: "Название покупки" }).fill("Молоко");
+  await page.getByRole("button", { name: "Добавить", exact: true }).click();
+  await expect
+    .poll(async () => (await state(page)).library.shopping.length)
+    .toBe(5);
+  const original = (await state(page)).library.shopping;
+  await expect(page.getByText("1000 г", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Всё куплено", exact: true }).click();
+  await expect
+    .poll(
+      async () =>
+        (await state(page)).library.shopping.filter((e: any) => e.done).length,
+    )
+    .toBe(5);
+  expect((await state(page)).library.shopping).toEqual(
+    original.map((e: any) => ({ ...e, done: true })),
+  );
+  await expect(
+    page.getByRole("button", { name: "Всё куплено", exact: true }),
+  ).toBeDisabled();
+  await page.reload();
+  await page.getByRole("button", { name: "Покупки", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Вернуть Говядина", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Вернуть Говядина", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Отметить Говядина", exact: true }),
+  ).toBeVisible();
+  const mixed = (await state(page)).library.shopping;
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page
+    .getByRole("button", { name: "Очистить список", exact: true })
+    .click();
+  expect((await state(page)).library.shopping).toEqual(mixed);
+  await page.screenshot({
+    path: `reports/usability-shopping-${browserName}.png`,
+    fullPage: true,
+  });
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .getByRole("button", { name: "Очистить список", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Список пока пуст", exact: true }),
+  ).toBeVisible();
+  const cleared = await state(page);
+  expect(cleared.library.shopping).toEqual([]);
+  expect(cleared.library.recipes).toHaveLength(2);
+  expect(
+    original.every((entry: any) =>
+      Object.values(cleared.replica.revisions).some(
+        (r: any) => r.object === `shopping:${entry.id}` && r.value === null,
+      ),
+    ),
+  ).toBe(true);
+  await expect(
+    page.getByRole("button", { name: "Очистить список", exact: true }),
+  ).toBeDisabled();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
