@@ -1,6 +1,7 @@
 import Ajv from "ajv";
 import recipeSchema from "../public/recipe-exchange.schema.json";
 import { recipeRevision, validateRecipe } from "./domain";
+import { checkPoolItem } from "./catalog";
 import type { Library } from "./domain";
 const obj = (
   properties: Record<string, unknown>,
@@ -50,17 +51,34 @@ const entry = obj(
   },
   ["id", "name", "done"],
 );
-const library = obj({
-  id,
-  recipes: array(recipe, 1000),
-  shopping: array(entry),
-  receipts: { type: "object", propertyNames: id, additionalProperties: hash },
-  rejected: {
-    type: "object",
-    propertyNames: id,
-    additionalProperties: array(hash, 100),
+const poolName = { type: "string", minLength: 1, maxLength: 300 };
+const tagPool = array(obj({ id, name: poolName }));
+const productPool = array(
+  obj(
+    {
+      id,
+      name: poolName,
+      defaultUnit: { type: "string", minLength: 1, maxLength: 30 },
+    },
+    ["id", "name"],
+  ),
+);
+const library = obj(
+  {
+    id,
+    recipes: array(recipe, 1000),
+    shopping: array(entry),
+    tagPool,
+    productPool,
+    receipts: { type: "object", propertyNames: id, additionalProperties: hash },
+    rejected: {
+      type: "object",
+      propertyNames: id,
+      additionalProperties: array(hash, 100),
+    },
   },
-});
+  ["id", "recipes", "shopping", "receipts", "rejected"],
+);
 const variant = obj({ id, label: string, createdAt: string, library });
 const dataSchema = obj({
   active: library,
@@ -81,6 +99,14 @@ export async function checkLibrary(l: Library) {
     new Set(l.shopping.map((e) => e.id)).size !== l.shopping.length
   )
     throw Error("Повтор идентификатора");
+  for (const [kind, items] of [
+    ["tag", l.tagPool || []],
+    ["product", l.productPool || []],
+  ] as const) {
+    if (new Set(items.map((item) => item.id)).size !== items.length)
+      throw Error("Повтор идентификатора пула");
+    for (const item of items) checkPoolItem(kind, item);
+  }
   for (const r of l.recipes) {
     validateRecipe(r);
     if ((await recipeRevision(r)) !== r.revision)

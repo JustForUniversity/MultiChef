@@ -199,7 +199,7 @@ it("an aborted schema upgrade preserves the complete old database", async () => 
   expect(await load(d)).toEqual(before);
 });
 const fixture = await recipe();
-it.each([1, 2, 3])(
+it.each([1, 2, 3, 4])(
   "upgrades storage version %i without losing the library or legacy draft photos and closes connected old writers",
   async (version) => {
     const d = database();

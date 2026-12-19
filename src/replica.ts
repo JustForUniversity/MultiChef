@@ -1,14 +1,25 @@
 import { canonical, emptyLibrary, sha } from "./domain";
-import type { Library, Recipe, Entry, Photo } from "./domain";
+import { normalize } from "./domain";
+import type {
+  Library,
+  Recipe,
+  Entry,
+  Photo,
+  PoolTag,
+  PoolProduct,
+} from "./domain";
 import { checkLibrary } from "./validation";
 
 // Content hashes identify revisions, not their delivery or the device clock.
 export type ObjectKey =
   | `recipe:${string}`
   | `shopping:${string}`
+  | `tag:${string}`
+  | `product:${string}`
   | `receipt:${string}`
   | `rejected:${string}`;
-export type ObjectValue = Recipe | Entry | string | string[] | null;
+export type ObjectValue =
+  Recipe | Entry | PoolTag | PoolProduct | string | string[] | null;
 export type Revision = {
   id: string;
   object: ObjectKey;
@@ -42,18 +53,33 @@ export function objects(library: Library): Map<ObjectKey, ObjectValue> {
   const result = new Map<ObjectKey, ObjectValue>();
   for (const r of library.recipes) result.set(`recipe:${r.id}`, r);
   for (const e of library.shopping) result.set(`shopping:${e.id}`, e);
+  for (const item of library.tagPool || []) result.set(`tag:${item.id}`, item);
+  for (const item of library.productPool || [])
+    result.set(`product:${item.id}`, item);
   for (const [id, value] of Object.entries(library.receipts))
     result.set(`receipt:${id}`, value);
   for (const [id, value] of Object.entries(library.rejected))
     result.set(`rejected:${id}`, [...value].sort());
   return result;
 }
-export const canonicalLibrary = (l: Library) =>
-  canonical({
-    ...l,
+export const canonicalLibrary = (l: Library) => {
+  const { tagPool, productPool, ...rest } = l;
+  return canonical({
+    ...rest,
     recipes: [...l.recipes].sort((a, b) => a.id.localeCompare(b.id)),
     shopping: [...l.shopping].sort((a, b) => a.id.localeCompare(b.id)),
+    ...(tagPool?.length
+      ? { tagPool: [...tagPool].sort((a, b) => a.id.localeCompare(b.id)) }
+      : {}),
+    ...(productPool?.length
+      ? {
+          productPool: [...productPool].sort((a, b) =>
+            a.id.localeCompare(b.id),
+          ),
+        }
+      : {}),
   });
+};
 export const revisionHash = (r: Omit<Revision, "id">) =>
   sha({ schemaVersion: 1, ...r });
 export async function revision(
@@ -84,11 +110,23 @@ export function heads(replica: Replica): Map<ObjectKey, Revision[]> {
   return result;
 }
 export function isConflict(rows: Revision[]): boolean {
-  return new Set(rows.map((r) => canonical(r.value))).size > 1;
+  return (
+    new Set(
+      rows.map((r) =>
+        /^(tag|product):/.test(r.object) && r.value
+          ? canonical({
+              name: normalize((r.value as PoolTag).name),
+              unit: normalize((r.value as PoolProduct).defaultUnit || ""),
+            })
+          : canonical(r.value),
+      ),
+    ).size > 1
+  );
 }
 export function objectConflicts(replica: Replica) {
   return [...heads(replica)].filter(
-    ([key, rows]) => /^(recipe|shopping):/.test(key) && isConflict(rows),
+    ([key, rows]) =>
+      /^(recipe|shopping|tag|product):/.test(key) && isConflict(rows),
   );
 }
 export function chosen(
@@ -96,9 +134,11 @@ export function chosen(
   key: ObjectKey,
   rows: Revision[],
 ): Revision {
+  // Equivalent spellings of a pool item share one deterministic display value.
+  if (/^(tag|product):/.test(key) && !isConflict(rows)) return rows[0];
   // Prefer the previously displayed local version; on a fresh device use a stable live version.
   return (
-    (/^(recipe|shopping):/.test(key)
+    (/^(recipe|shopping|tag|product):/.test(key)
       ? rows.find((r) => r.id === replica.preferred[key] && r.value !== null)
       : undefined) ||
     rows.find((r) => r.value !== null) ||
@@ -115,9 +155,15 @@ export function project(replica: Replica): Library {
       library.recipes.push(structuredClone(value as Recipe));
     if (key.startsWith("shopping:"))
       library.shopping.push(structuredClone(value as Entry));
+    if (key.startsWith("tag:"))
+      (library.tagPool ||= []).push(structuredClone(value as PoolTag));
+    if (key.startsWith("product:"))
+      (library.productPool ||= []).push(structuredClone(value as PoolProduct));
     if (key.startsWith("receipt:")) library.receipts[id] = value as string;
     if (key.startsWith("rejected:")) library.rejected[id] = value as string[];
   }
+  library.tagPool?.sort((a, b) => a.id.localeCompare(b.id));
+  library.productPool?.sort((a, b) => a.id.localeCompare(b.id));
   library.recipes.sort((a, b) => a.id.localeCompare(b.id));
   library.shopping.sort((a, b) => a.id.localeCompare(b.id));
   // Import replay protection is monotonic technical metadata, not a user-editable object.
@@ -163,7 +209,7 @@ export async function recordChanges(
       b = next.get(key) ?? null;
     if (canonical(a) === canonical(b)) continue;
     const rows = tips.get(key) || [];
-    if (/^(recipe|shopping):/.test(key) && isConflict(rows))
+    if (/^(recipe|shopping|tag|product):/.test(key) && isConflict(rows))
       throw Error(
         "Сначала разрешите конфликт этого объекта. Остальная библиотека доступна.",
       );
@@ -178,7 +224,7 @@ export async function recordChanges(
 }
 const hashPattern = /^[a-f0-9]{64}$/;
 const keyPattern =
-  /^(recipe|shopping|receipt|rejected):[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+  /^(recipe|shopping|tag|product|receipt|rejected):[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 export async function checkRevision(r: Revision): Promise<void> {
   if (
     !r ||
@@ -205,6 +251,11 @@ export async function checkRevision(r: Revision): Promise<void> {
   } else if (r.object.startsWith("shopping:")) {
     if ((r.value as Entry).id !== id) throw Error("Не совпадает ID покупки");
     l.shopping = [r.value as Entry];
+  } else if (r.object.startsWith("tag:") || r.object.startsWith("product:")) {
+    if ((r.value as PoolTag).id !== id)
+      throw Error("Не совпадает ID элемента пула");
+    if (r.object.startsWith("tag:")) l.tagPool = [r.value as PoolTag];
+    else l.productPool = [r.value as PoolProduct];
   } else if (r.object.startsWith("receipt:"))
     l.receipts[id] = r.value as string;
   else l.rejected[id] = r.value as string[];
@@ -309,7 +360,7 @@ export function trash(replica: Replica): TrashItem[] {
     if (
       isConflict(rows) ||
       rows[0].value !== null ||
-      !/^(recipe|shopping):/.test(key)
+      !/^(recipe|shopping|tag|product):/.test(key)
     )
       continue;
     const available = rows.filter((r) => !clearedDeletion(replica, r));

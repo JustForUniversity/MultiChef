@@ -66,6 +66,7 @@ export class AppDB extends Dexie {
     this.version(2).stores({ state: "id", blobs: "hash", drafts: "key" });
     this.version(3).stores({ state: "id", blobs: "hash", drafts: "key" });
     this.version(4).stores({ state: "id", blobs: "hash", drafts: "key" });
+    this.version(5).stores({ state: "id", blobs: "hash", drafts: "key" });
     this.on("versionchange", () => {
       this.close();
       if (typeof window !== "undefined")

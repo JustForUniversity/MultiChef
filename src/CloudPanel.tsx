@@ -22,7 +22,7 @@ import {
 } from "./replica";
 import type { ObjectKey, Revision } from "./replica";
 import { canonical, quantityText } from "./domain";
-import type { Recipe, Entry } from "./domain";
+import type { Recipe, Entry, PoolProduct } from "./domain";
 import { Field, Modal, duration } from "./ui";
 import { Photo } from "./Editor";
 import { DropboxPanel } from "./DropboxPanel";
@@ -407,6 +407,22 @@ function VersionView({
         </p>
         <p>{entry.done ? "Куплено" : "Нужно купить"}</p>
         {entry.source && <p>Из рецепта: {entry.source.title}</p>}
+      </div>
+    );
+  }
+  if (/^(tag|product):/.test(revision.object)) {
+    const item = revision.value as PoolProduct;
+    return (
+      <div>
+        <h3>{item.name}</h3>
+        <p>
+          {revision.object.startsWith("tag:")
+            ? "Тег из пула"
+            : `Продукт из пула · единица по умолчанию: ${item.defaultUnit || "не задана"}`}
+        </p>
+        <p className="caption">
+          Сохранённые рецепты и покупки останутся без изменений.
+        </p>
       </div>
     );
   }

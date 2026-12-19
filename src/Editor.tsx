@@ -11,11 +11,10 @@ import {
   canonical,
   appendInstructions,
   newRecipe,
-  parseQuantity,
   quantityText,
   uid,
 } from "./domain";
-import type { Action, BlobRecord, Recipe } from "./domain";
+import type { Action, BlobRecord, Recipe, Library } from "./domain";
 import { db, getBlob, mutate, persistDraft } from "./store";
 import { heads, isConflict } from "./replica";
 import { preparePhoto } from "./photo";
@@ -23,7 +22,11 @@ import { liveQuery } from "dexie";
 import type { Draft } from "./store";
 import { base64 } from "./exchange";
 import { Field, Modal, download } from "./ui";
+import { ProductField, TagField } from "./Pools";
+import { defaultUnitText, unitFor, withDefaultUnit } from "./catalog";
 type Props = {
+  library: Library;
+  blocked: Set<string>;
   draft: Draft;
   onClose: () => void;
   onSaved: (id: string) => void;
@@ -40,6 +43,8 @@ function draftSignature(d: Draft) {
 }
 export function Editor({
   draft: initial,
+  library,
+  blocked,
   onClose,
   onSaved,
   run,
@@ -145,6 +150,9 @@ export function Editor({
       structuredClone(r),
       draft.instructionText || "",
     );
+    recipe.tags = [
+      ...new Set(recipe.tags.map((t) => t.trim()).filter(Boolean)),
+    ];
     try {
       await run(async () => {
         await mutate(
@@ -259,21 +267,69 @@ export function Editor({
             )}
             {r.ingredients.map((i, index) => (
               <div className="ingredient-edit" key={i.id}>
-                <input
-                  aria-label={`Ингредиент ${index + 1}`}
-                  placeholder="Продукт"
+                <ProductField
+                  library={library}
+                  blocked={blocked}
+                  label={`Ингредиент ${index + 1}`}
                   value={i.name}
-                  onChange={(e) =>
+                  onChange={(name) =>
                     patch((x) => {
-                      x.ingredients[index].name = e.target.value;
+                      x.ingredients[index].name = name;
+                    })
+                  }
+                  onPick={(p) =>
+                    setDraft((d) => {
+                      const raw =
+                        d.quantityInputs?.[i.id] ?? quantityText(i.quantity);
+                      const quantity = withDefaultUnit(raw, p.defaultUnit);
+                      return {
+                        ...d,
+                        quantityInputs: {
+                          ...d.quantityInputs,
+                          [i.id]: defaultUnitText(raw, p.defaultUnit),
+                        },
+                        recipe: {
+                          ...d.recipe,
+                          ingredients: d.recipe.ingredients.map((item) =>
+                            item.id === i.id
+                              ? { ...item, name: p.name, quantity }
+                              : item,
+                          ),
+                        },
+                      };
                     })
                   }
                 />
                 <input
                   aria-label={`Количество ${index + 1}`}
-                  placeholder="200 г / по вкусу"
+                  placeholder={
+                    unitFor(library, i.name, blocked)
+                      ? `Количество · ${unitFor(library, i.name, blocked)}`
+                      : "200 г / по вкусу"
+                  }
                   value={
                     draft.quantityInputs?.[i.id] ?? quantityText(i.quantity)
+                  }
+                  onBlur={() =>
+                    setDraft((d) => {
+                      const quantity = d.recipe.ingredients.find(
+                        (item) => item.id === i.id,
+                      )?.quantity;
+                      const raw =
+                        d.quantityInputs?.[i.id] ?? quantityText(quantity);
+                      return {
+                        ...d,
+                        quantityInputs: {
+                          ...d.quantityInputs,
+                          [i.id]: defaultUnitText(
+                            raw,
+                            quantity?.kind === "number"
+                              ? quantity.unit
+                              : undefined,
+                          ),
+                        },
+                      };
+                    })
                   }
                   onChange={(e) => {
                     const text = e.target.value;
@@ -284,7 +340,13 @@ export function Editor({
                         ...d.recipe,
                         ingredients: d.recipe.ingredients.map((item) =>
                           item.id === i.id
-                            ? { ...item, quantity: parseQuantity(text) }
+                            ? {
+                                ...item,
+                                quantity: withDefaultUnit(
+                                  text,
+                                  unitFor(library, i.name, blocked),
+                                ),
+                              }
                             : item,
                         ),
                       },
@@ -586,26 +648,16 @@ export function Editor({
         <aside>
           <section className="panel">
             <h2>Детали рецепта</h2>
-            <Field label="Теги · через запятую">
-              <input
-                value={r.tags.join(", ")}
-                onChange={(e) =>
-                  patch((x) => {
-                    x.tags = e.target.value
-                      .split(",")
-                      .map((t) => t.trimStart());
-                  })
-                }
-                onBlur={() =>
-                  patch((x) => {
-                    x.tags = [
-                      ...new Set(x.tags.map((t) => t.trim()).filter(Boolean)),
-                    ];
-                  })
-                }
-                placeholder="Ужин, мультиварка"
-              />
-            </Field>
+            <TagField
+              library={library}
+              blocked={blocked}
+              tags={r.tags}
+              onChange={(tags) =>
+                patch((x) => {
+                  x.tags = tags;
+                })
+              }
+            />
             <Field label="Источники · по одному на строку">
               <textarea
                 value={r.sources.join("\n")}

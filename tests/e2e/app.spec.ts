@@ -166,7 +166,7 @@ test("full image fixture, conservative shopping, timers, safe import repeat and 
     .getByRole("button", { name: "Редактировать", exact: true })
     .click();
   await page
-    .getByRole("textbox", { name: "Ингредиент 1", exact: true })
+    .getByRole("combobox", { name: "Ингредиент 1", exact: true })
     .fill("Телятина");
   await page
     .getByRole("textbox", { name: "Количество 1", exact: true })
@@ -958,7 +958,7 @@ test("quantity typing and pasted instructions survive an abrupt editor closure",
     .fill("Черновик с количеством");
   await page.getByRole("button", { name: "Добавить", exact: true }).click();
   await page
-    .getByRole("textbox", { name: "Ингредиент 1", exact: true })
+    .getByRole("combobox", { name: "Ингредиент 1", exact: true })
     .fill("Мука");
   await page
     .getByRole("textbox", { name: "Количество 1", exact: true })
@@ -1038,7 +1038,7 @@ test("large shopping totals remain readable on a narrow screen", async ({
     .click();
   const value = "9".repeat(40);
   for (let i = 0; i < 2; i++) {
-    await page.getByRole("textbox", { name: "Название покупки" }).fill("Мука");
+    await page.getByRole("combobox", { name: "Название покупки" }).fill("Мука");
     await page
       .getByRole("textbox", { name: "Количество покупки" })
       .fill(value + " г");
@@ -1206,7 +1206,7 @@ test("upgrading the old storage preserves the library and its unfinished recipe"
           };
         }),
     );
-    expect(storageVersion).toBe(40);
+    expect(storageVersion).toBe(50);
     await p.getByRole("button", { name: "Новый рецепт", exact: true }).click();
     await expect(
       p.getByRole("textbox", { name: "Название рецепта", exact: true }),

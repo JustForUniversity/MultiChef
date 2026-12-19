@@ -60,6 +60,8 @@ export async function reconcile(
     if (
       !local.recipes.length &&
       !local.shopping.length &&
+      !local.tagPool?.length &&
+      !local.productPool?.length &&
       !Object.keys(local.receipts).length &&
       !Object.keys(local.rejected).length
     )

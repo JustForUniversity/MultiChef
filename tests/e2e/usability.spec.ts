@@ -207,7 +207,7 @@ test("bulk shopping completes every contribution, survives reload, cancels clear
     .getByRole("button", { name: "В покупки: Говядина", exact: true })
     .click();
   await page.getByRole("button", { name: "Покупки", exact: true }).click();
-  await page.getByRole("textbox", { name: "Название покупки" }).fill("Молоко");
+  await page.getByRole("combobox", { name: "Название покупки" }).fill("Молоко");
   await page.getByRole("button", { name: "Добавить", exact: true }).click();
   await expect
     .poll(async () => (await state(page)).library.shopping.length)
@@ -406,7 +406,7 @@ test("exchange trash clears with confirmation, stays empty offline, and allows l
   await expect(bin.getByText("Корзина пуста.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Покупки", exact: true }).click();
   await page
-    .getByRole("textbox", { name: "Название покупки" })
+    .getByRole("combobox", { name: "Название покупки" })
     .fill("Новый продукт");
   await page.getByRole("button", { name: "Добавить", exact: true }).click();
   await expect(

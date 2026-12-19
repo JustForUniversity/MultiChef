@@ -45,10 +45,14 @@ export type Entry = {
   done: boolean;
   source?: { recipeId: string; ingredientId: string; title: string };
 };
+export type PoolTag = { id: string; name: string };
+export type PoolProduct = { id: string; name: string; defaultUnit?: string };
 export type Library = {
   id: string;
   recipes: Recipe[];
   shopping: Entry[];
+  tagPool?: PoolTag[];
+  productPool?: PoolProduct[];
   receipts: Record<string, string>;
   rejected: Record<string, string[]>;
 };

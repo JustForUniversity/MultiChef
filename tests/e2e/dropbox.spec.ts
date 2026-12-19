@@ -101,6 +101,27 @@ test("Dropbox PKCE redirect, shared app folder, binary transfer and offline conf
       .getByRole("button", { name: "Сохранить рецепт", exact: true })
       .first()
       .click();
+    await settings(pa);
+    await pa.getByRole("button", { name: /^Продукты ·/ }).click();
+    await pa
+      .getByRole("button", { name: "Добавить в пул", exact: true })
+      .click();
+    await pa
+      .getByRole("textbox", { name: "Название в пуле", exact: true })
+      .fill("Мука Dropbox");
+    await pa
+      .getByRole("textbox", {
+        name: "Единица по умолчанию · необязательно",
+        exact: true,
+      })
+      .fill("г");
+    await pa
+      .getByRole("button", { name: "Добавить в пул", exact: true })
+      .click();
+    await expect(
+      pa.getByRole("button", { name: "Изменить Мука Dropbox", exact: true }),
+    ).toBeVisible();
+    await pa.getByRole("button", { name: "Закрыть окно", exact: true }).click();
     await login(pa);
     pa.once("dialog", (d) => d.accept());
     await pa
@@ -119,6 +140,13 @@ test("Dropbox PKCE redirect, shared app folder, binary transfer and offline conf
     await expect(pb.getByTestId("dropbox-panel")).toContainText(
       "Сверка завершена",
     );
+    await expect(
+      pb.getByRole("button", { name: /^Продукты · 1$/ }),
+    ).toBeVisible();
+    await pb.getByRole("button", { name: /^Продукты ·/ }).click();
+    await expect(pb.locator(".pool-row")).toContainText("Мука Dropbox");
+    await expect(pb.locator(".pool-row")).toContainText("г");
+    await pb.getByRole("button", { name: "Закрыть окно", exact: true }).click();
     // A real page reload clears module memory. Only the separate credential DB survives.
     await pa.reload();
     await settings(pa);
@@ -234,6 +262,32 @@ test("Dropbox PKCE redirect, shared app folder, binary transfer and offline conf
         .getByRole("button", { name: "Сохранить рецепт", exact: true })
         .first()
         .click();
+      await expect(
+        page.getByRole("heading", { name: title, exact: true }),
+      ).toBeVisible();
+      await settings(page);
+      await page.getByRole("button", { name: /^Продукты ·/ }).click();
+      await page
+        .getByRole("button", { name: "Изменить Мука Dropbox", exact: true })
+        .click();
+      await page
+        .getByRole("textbox", {
+          name: "Единица по умолчанию · необязательно",
+          exact: true,
+        })
+        .fill(title.includes("Android") ? "кг" : "л");
+      await page
+        .getByRole("button", { name: "Сохранить элемент", exact: true })
+        .click();
+      await expect(
+        page.getByRole("button", {
+          name: "Изменить Мука Dropbox",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await page
+        .getByRole("button", { name: "Закрыть окно", exact: true })
+        .click();
     }
     await a.setOffline(false);
     await b.setOffline(false);
@@ -241,15 +295,38 @@ test("Dropbox PKCE redirect, shared app folder, binary transfer and offline conf
     await sync(pb);
     await sync(pa);
     await expect(pa.getByTestId("object-conflicts")).toContainText(
-      "Конфликты объектов · 1",
+      "Конфликты объектов · 2",
     );
     await pa
+      .getByTestId("object-conflicts")
+      .locator(".copy-row")
+      .filter({ hasText: "Версия" })
       .getByRole("button", { name: "Сравнить версии", exact: true })
       .click();
     await expect(pa.getByRole("dialog")).toContainText("Версия Android");
     await expect(pa.getByRole("dialog")).toContainText("Версия iPhone");
     await pa
       .getByRole("button", { name: "Выбрать вариант 2", exact: true })
+      .click();
+    await expect(pa.getByTestId("object-conflicts")).toContainText(
+      "Конфликты объектов · 1",
+    );
+    await pa.getByRole("button", { name: /^Продукты ·/ }).click();
+    await expect(
+      pa.getByRole("button", { name: "Изменить Мука Dropbox", exact: true }),
+    ).toBeDisabled();
+    await pa.getByRole("button", { name: "Закрыть окно", exact: true }).click();
+    await pa
+      .getByRole("button", { name: "Сравнить версии", exact: true })
+      .click();
+    await expect(pa.getByRole("dialog")).toContainText(
+      "единица по умолчанию: кг",
+    );
+    await expect(pa.getByRole("dialog")).toContainText(
+      "единица по умолчанию: л",
+    );
+    await pa
+      .getByRole("button", { name: "Выбрать вариант 1", exact: true })
       .click();
     await sync(pa);
     await sync(pb);

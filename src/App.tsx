@@ -70,6 +70,8 @@ import { download, duration, Field, Modal } from "./ui";
 import { useLocalPreference } from "./preferences";
 import { bulkShopping } from "./shopping";
 import { RecipeSection, RecipeGroups, RecipeDetails } from "./RecipeSection";
+import { CatalogPanel, ProductField, blockedPoolIds } from "./Pools";
+import { defaultUnitText, unitFor, withDefaultUnit } from "./catalog";
 type View =
   "library" | "shopping" | "cooking" | "settings" | "recipe" | "editor";
 function fieldSummary(value: unknown): string {
@@ -581,6 +583,8 @@ export default function App() {
           <Editor
             key={draft.key}
             draft={draft}
+            library={root.library}
+            blocked={blockedPoolIds(root)}
             busy={busy}
             run={run}
             onDirty={setDirty}
@@ -812,7 +816,9 @@ export default function App() {
             <strong>{restore.data.active.recipes.length}</strong>; покупок:{" "}
             {restore.data.active.shopping.length}; конфликтных копий:{" "}
             {restore.data.conflicts.length}; архивов:{" "}
-            {restore.data.archives.length}.
+            {restore.data.archives.length}; тегов в пуле:{" "}
+            {restore.data.active.tagPool?.length || 0}; продуктов в пуле:{" "}
+            {restore.data.active.productPool?.length || 0}.
           </p>
           <p>
             Текущая библиотека останется предыдущей копией для отката. Облако
@@ -1482,6 +1488,7 @@ function Shopping({
   const [name, setName] = useState("");
   const [qty, setQty] = useState("");
   const [editing, setEditing] = useState<Entry>();
+  const poolBlocked = blockedPoolIds(root);
   const groups = aggregate(root.library.shopping);
   const conflicted = new Set(
     root.replica
@@ -1556,7 +1563,10 @@ function Shopping({
               s.library.shopping.push({
                 id: uid(),
                 name: name.trim(),
-                quantity: parseQuantity(qty),
+                quantity: withDefaultUnit(
+                  qty,
+                  unitFor(root.library, name, poolBlocked),
+                ),
                 done: false,
               });
             });
@@ -1565,15 +1575,24 @@ function Shopping({
           });
         }}
       >
-        <input
-          aria-label="Название покупки"
-          placeholder="Что нужно купить?"
+        <ProductField
+          library={root.library}
+          blocked={poolBlocked}
+          label="Название покупки"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={setName}
+          onPick={(p) => {
+            setName(p.name);
+            if (qty.trim()) setQty(defaultUnitText(qty, p.defaultUnit));
+          }}
         />
         <input
           aria-label="Количество покупки"
-          placeholder="Количество"
+          placeholder={
+            unitFor(root.library, name, poolBlocked)
+              ? `Количество · ${unitFor(root.library, name, poolBlocked)}`
+              : "Количество"
+          }
           value={qty}
           onChange={(e) => setQty(e.target.value)}
         />
@@ -2240,6 +2259,7 @@ function Storage({
           </p>
         </div>
       </div>
+      <CatalogPanel root={root} />
       <div className="storage-grid">
         <section className="panel">
           <div className="section-icon">
