@@ -165,6 +165,7 @@ test("full image fixture, conservative shopping, timers, safe import repeat and 
   await page
     .getByRole("button", { name: "Редактировать", exact: true })
     .click();
+  await page.getByRole("button", { name: /^Изменить ингредиент 1:/ }).click();
   await page
     .getByRole("combobox", { name: "Ингредиент 1", exact: true })
     .fill("Телятина");

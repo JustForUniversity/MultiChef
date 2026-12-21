@@ -739,19 +739,7 @@ input[type="checkbox"] {
   font-size: 12px;
 }
 .ingredient-edit {
-  display: grid;
-  grid-template-columns: 1.5fr 1fr;
-  gap: 8px;
   border-top: 1px solid var(--line);
-  padding: 15px 0;
-}
-.ingredient-edit input,
-.ingredient-edit select {
-  font-size: 12px;
-}
-.ingredient-edit > .row {
-  grid-column: 1/-1;
-  justify-content: flex-end;
 }
 .action-edit {
   display: flex;
@@ -875,45 +863,98 @@ details[open] > summary {
 }
 .ingredient-row {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 15px 0;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 0;
   border-bottom: 1px solid #eceee3;
   font-size: 13px;
 }
-.ingredient-row > div:first-child {
+.ingredient-copy {
   flex: 1;
+  min-width: 0;
 }
-.ingredient-row strong {
+.ingredient-summary,
+.ingredient-copy > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  list-style: none;
+}
+.ingredient-copy > summary {
+  cursor: pointer;
+  border-radius: 4px;
+}
+.ingredient-copy > summary::-webkit-details-marker {
+  display: none;
+}
+.ingredient-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.ingredient-name strong {
   font-weight: 500;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
 }
-.ingredient-row small {
-  display: block;
-  font-size: 10px;
+.ingredient-name > svg {
+  flex-shrink: 0;
+  color: var(--muted);
 }
-.ingredient-row > span {
-  margin-left: auto;
+.ingredient-copy[open] .ingredient-name > svg {
+  transform: rotate(180deg);
+}
+.ingredient-quantity {
+  max-width: 42%;
+  overflow-wrap: anywhere;
   font-size: 12px;
-  color: #899579;
+  color: #637451;
+}
+.ingredient-note {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .add-circle {
-  background: #eff3e6;
-  color: #81966b;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  border-radius: 50%;
+  background: transparent;
+  color: #597447;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  border-radius: 50%;
+}
+.add-circle::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: #eff3e6;
+}
+.add-circle > svg {
+  position: relative;
+}
+.add-circle:hover::before {
+  background: #e0e9d2;
 }
 .ingredients-panel .section-heading {
-  align-items: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-bottom: 6px;
 }
 .ingredients-panel .text-button {
   font-size: 11px;
   padding: 0;
-  min-height: 24px;
+  min-height: 32px;
 }
 .read-step {
   display: flex;
@@ -1750,15 +1791,6 @@ details[open] > summary {
   .advanced {
     padding: 11px;
   }
-  .ingredient-edit {
-    grid-template-columns: 1.2fr 1fr;
-    gap: 7px;
-  }
-  .ingredient-edit input,
-  .ingredient-edit select {
-    padding: 10px 9px;
-    font-size: 11px;
-  }
   .shopping-form {
     padding: 14px;
     gap: 8px;
@@ -2297,9 +2329,6 @@ details[open] > summary {
 .pool-row small {
   color: var(--muted);
 }
-.ingredient-edit > .pool-field {
-  grid-column: 1/-1;
-}
 .shopping-form > .pool-field {
   flex: 1;
 }
@@ -2396,4 +2425,89 @@ details[open] > summary {
   .pool-toolbar > input {
     flex-basis: 100%;
   }
+}
+
+.ingredient-editor-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font-size: 13px;
+}
+.ingredient-editor-toggle > svg {
+  flex: 0 0 17px;
+  color: var(--muted);
+}
+.ingredient-edit:not(.is-open) .ingredient-editor-toggle > svg {
+  transform: rotate(-90deg);
+}
+.ingredient-editor-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ingredient-editor-quantity {
+  max-width: 40%;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ingredient-edit-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 8px;
+  padding: 4px 0 10px;
+}
+.ingredient-edit-body input,
+.ingredient-edit-body select {
+  min-width: 0;
+  font-size: 16px;
+  padding: 10px 8px;
+}
+.ingredient-extra {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.ingredient-extra > summary {
+  cursor: pointer;
+  min-height: 36px;
+  padding: 8px 2px;
+  color: var(--green);
+  font-size: 12px;
+}
+.ingredient-extra-fields {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.ingredient-extra-fields > .row {
+  flex-wrap: wrap;
+}
+.ingredient-extra-fields > .row:last-child {
+  justify-content: flex-end;
+}
+.ingredient-pool-actions > button {
+  min-height: 40px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.ingredients-panel.recipe-section > div:not([hidden]):last-child {
+  margin-top: 2px;
+}
+.ingredients-panel .recipe-group {
+  margin-top: 6px;
+  padding-top: 0;
+}
+.ingredients-panel .recipe-group:first-child {
+  margin-top: 0;
+  border-top: 0;
+}
+.ingredients-panel .recipe-group > div:not([hidden]):last-child {
+  margin-top: 0;
 }

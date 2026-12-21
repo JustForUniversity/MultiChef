@@ -14,7 +14,13 @@ import {
   quantityText,
   uid,
 } from "./domain";
-import type { Action, BlobRecord, Recipe, Library } from "./domain";
+import type {
+  Action,
+  BlobRecord,
+  Recipe,
+  Library,
+  PoolProduct,
+} from "./domain";
 import { db, getBlob, mutate, persistDraft } from "./store";
 import { heads, isConflict } from "./replica";
 import { preparePhoto } from "./photo";
@@ -22,7 +28,7 @@ import { liveQuery } from "dexie";
 import type { Draft } from "./store";
 import { base64 } from "./exchange";
 import { Field, Modal, download } from "./ui";
-import { ProductField, TagField } from "./Pools";
+import { ProductField, ProductPoolTools, TagField } from "./Pools";
 import { defaultUnitText, unitFor, withDefaultUnit } from "./catalog";
 type Props = {
   library: Library;
@@ -54,6 +60,11 @@ export function Editor({
   const [draft, setDraftState] = useState(initial);
   const setDraft = (update: (d: Draft) => Draft) =>
     setDraftState((d) => ({ ...update(d), editToken: uid() }));
+  const ingredientAdd = useRef<HTMLButtonElement>(null);
+  const [activeIngredient, setActiveIngredient] = useState<string | undefined>(
+    initial.recipe.ingredients.find((i) => !i.name.trim())?.id ??
+      (!initial.baseRevision ? initial.recipe.ingredients[0]?.id : undefined),
+  );
   const [expanded, setExpanded] = useState<string[]>([]);
   const [draftError, setDraftError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -127,6 +138,31 @@ export function Editor({
       const next = { ...d, recipe: structuredClone(d.recipe) };
       fn(next.recipe);
       return next;
+    });
+  const pickIngredientProduct = (id: string, product: PoolProduct) =>
+    setDraft((d) => {
+      const item = d.recipe.ingredients.find((i) => i.id === id);
+      if (!item) return d;
+      const raw = d.quantityInputs?.[id] ?? quantityText(item.quantity);
+      return {
+        ...d,
+        quantityInputs: {
+          ...d.quantityInputs,
+          [id]: defaultUnitText(raw, product.defaultUnit),
+        },
+        recipe: {
+          ...d.recipe,
+          ingredients: d.recipe.ingredients.map((i) =>
+            i.id === id
+              ? {
+                  ...i,
+                  name: product.name,
+                  quantity: withDefaultUnit(raw, product.defaultUnit),
+                }
+              : i,
+          ),
+        },
+      };
     });
   const close = () => {
     if (
@@ -253,9 +289,12 @@ export function Editor({
               </h2>
               <button
                 className="text-button"
-                onClick={() =>
-                  patch((x) => x.ingredients.push({ id: uid(), name: "" }))
-                }
+                ref={ingredientAdd}
+                onClick={() => {
+                  const id = uid();
+                  patch((x) => x.ingredients.push({ id, name: "" }));
+                  setActiveIngredient(id);
+                }}
               >
                 <Plus size={16} /> Добавить
               </button>
@@ -266,147 +305,193 @@ export function Editor({
               </p>
             )}
             {r.ingredients.map((i, index) => (
-              <div className="ingredient-edit" key={i.id}>
-                <ProductField
-                  library={library}
-                  blocked={blocked}
-                  label={`Ингредиент ${index + 1}`}
-                  value={i.name}
-                  onChange={(name) =>
-                    patch((x) => {
-                      x.ingredients[index].name = name;
-                    })
-                  }
-                  onPick={(p) =>
-                    setDraft((d) => {
-                      const raw =
-                        d.quantityInputs?.[i.id] ?? quantityText(i.quantity);
-                      const quantity = withDefaultUnit(raw, p.defaultUnit);
-                      return {
-                        ...d,
-                        quantityInputs: {
-                          ...d.quantityInputs,
-                          [i.id]: defaultUnitText(raw, p.defaultUnit),
-                        },
-                        recipe: {
-                          ...d.recipe,
-                          ingredients: d.recipe.ingredients.map((item) =>
-                            item.id === i.id
-                              ? { ...item, name: p.name, quantity }
-                              : item,
-                          ),
-                        },
-                      };
-                    })
-                  }
-                />
-                <input
-                  aria-label={`Количество ${index + 1}`}
-                  placeholder={
-                    unitFor(library, i.name, blocked)
-                      ? `Количество · ${unitFor(library, i.name, blocked)}`
-                      : "200 г / по вкусу"
-                  }
-                  value={
-                    draft.quantityInputs?.[i.id] ?? quantityText(i.quantity)
-                  }
-                  onBlur={() =>
-                    setDraft((d) => {
-                      const quantity = d.recipe.ingredients.find(
-                        (item) => item.id === i.id,
-                      )?.quantity;
-                      const raw =
-                        d.quantityInputs?.[i.id] ?? quantityText(quantity);
-                      return {
-                        ...d,
-                        quantityInputs: {
-                          ...d.quantityInputs,
-                          [i.id]: defaultUnitText(
-                            raw,
-                            quantity?.kind === "number"
-                              ? quantity.unit
-                              : undefined,
-                          ),
-                        },
-                      };
-                    })
-                  }
-                  onChange={(e) => {
-                    const text = e.target.value;
-                    setDraft((d) => ({
-                      ...d,
-                      quantityInputs: { ...d.quantityInputs, [i.id]: text },
-                      recipe: {
-                        ...d.recipe,
-                        ingredients: d.recipe.ingredients.map((item) =>
-                          item.id === i.id
-                            ? {
-                                ...item,
-                                quantity: withDefaultUnit(
-                                  text,
-                                  unitFor(library, i.name, blocked),
-                                ),
-                              }
-                            : item,
-                        ),
-                      },
-                    }));
-                  }}
-                />
-                <input
-                  aria-label={`Уточнение ${index + 1}`}
-                  placeholder="Уточнение"
-                  value={i.detail || ""}
-                  onChange={(e) =>
-                    patch((x) => {
-                      x.ingredients[index].detail = e.target.value;
-                    })
-                  }
-                />
-                <select
-                  aria-label={`Группа ингредиента ${index + 1}`}
-                  value={i.groupId || ""}
-                  onChange={(e) =>
-                    patch((x) => {
-                      x.ingredients[index].groupId =
-                        e.target.value || undefined;
-                    })
+              <div
+                className={`ingredient-edit${activeIngredient === i.id ? " is-open" : ""}`}
+                key={i.id}
+              >
+                <button
+                  type="button"
+                  className="ingredient-editor-toggle"
+                  id={`ingredient-toggle-${i.id}`}
+                  aria-label={`Изменить ингредиент ${index + 1}: ${i.name || "Новый продукт"}`}
+                  aria-expanded={activeIngredient === i.id}
+                  aria-controls={`ingredient-editor-${i.id}`}
+                  onClick={() =>
+                    setActiveIngredient((current) =>
+                      current === i.id ? undefined : i.id,
+                    )
                   }
                 >
-                  <option value="">Без группы</option>
-                  {r.ingredientGroups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.title}
-                    </option>
-                  ))}
-                </select>
-                <div className="row">
-                  <button
-                    className="icon-button"
-                    aria-label="Ингредиент выше"
-                    onClick={() => move("ingredients", index, -1)}
+                  <ChevronDown size={17} aria-hidden="true" />
+                  <span className="ingredient-editor-name">
+                    {i.name || "Новый продукт"}
+                  </span>
+                  <span className="ingredient-editor-quantity">
+                    {draft.quantityInputs?.[i.id] ?? quantityText(i.quantity)}
+                  </span>
+                </button>
+                {activeIngredient === i.id && (
+                  <div
+                    className="ingredient-edit-body"
+                    id={`ingredient-editor-${i.id}`}
                   >
-                    <ChevronUp size={16} />
-                  </button>
-                  <button
-                    className="icon-button"
-                    aria-label="Ингредиент ниже"
-                    onClick={() => move("ingredients", index, 1)}
-                  >
-                    <ChevronDown size={16} />
-                  </button>
-                  <button
-                    className="icon-button danger"
-                    aria-label={`Удалить ингредиент ${index + 1}`}
-                    onClick={() =>
-                      patch((x) => {
-                        x.ingredients.splice(index, 1);
-                      })
-                    }
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
+                    <ProductField
+                      library={library}
+                      blocked={blocked}
+                      label={`Ингредиент ${index + 1}`}
+                      value={i.name}
+                      onChange={(name) =>
+                        patch((x) => {
+                          x.ingredients[index].name = name;
+                        })
+                      }
+                      showTools={false}
+                      autoFocus={!i.name}
+                      onPick={(p) => pickIngredientProduct(i.id, p)}
+                    />
+                    <input
+                      aria-label={`Количество ${index + 1}`}
+                      placeholder={
+                        unitFor(library, i.name, blocked)
+                          ? `Количество · ${unitFor(library, i.name, blocked)}`
+                          : "200 г / по вкусу"
+                      }
+                      value={
+                        draft.quantityInputs?.[i.id] ?? quantityText(i.quantity)
+                      }
+                      onBlur={() =>
+                        setDraft((d) => {
+                          const quantity = d.recipe.ingredients.find(
+                            (item) => item.id === i.id,
+                          )?.quantity;
+                          const raw =
+                            d.quantityInputs?.[i.id] ?? quantityText(quantity);
+                          return {
+                            ...d,
+                            quantityInputs: {
+                              ...d.quantityInputs,
+                              [i.id]: defaultUnitText(
+                                raw,
+                                quantity?.kind === "number"
+                                  ? quantity.unit
+                                  : undefined,
+                              ),
+                            },
+                          };
+                        })
+                      }
+                      onChange={(e) => {
+                        const text = e.target.value;
+                        setDraft((d) => ({
+                          ...d,
+                          quantityInputs: { ...d.quantityInputs, [i.id]: text },
+                          recipe: {
+                            ...d.recipe,
+                            ingredients: d.recipe.ingredients.map((item) =>
+                              item.id === i.id
+                                ? {
+                                    ...item,
+                                    quantity: withDefaultUnit(
+                                      text,
+                                      unitFor(library, i.name, blocked),
+                                    ),
+                                  }
+                                : item,
+                            ),
+                          },
+                        }));
+                      }}
+                    />
+                    <details className="ingredient-extra">
+                      <summary
+                        aria-label={`Дополнительные поля ингредиента ${index + 1}`}
+                      >
+                        Ещё
+                      </summary>
+                      <div className="ingredient-extra-fields">
+                        <input
+                          aria-label={`Уточнение ${index + 1}`}
+                          placeholder="Уточнение"
+                          value={i.detail || ""}
+                          onChange={(e) =>
+                            patch((x) => {
+                              x.ingredients[index].detail = e.target.value;
+                            })
+                          }
+                        />
+                        <select
+                          aria-label={`Группа ингредиента ${index + 1}`}
+                          value={i.groupId || ""}
+                          onChange={(e) =>
+                            patch((x) => {
+                              x.ingredients[index].groupId =
+                                e.target.value || undefined;
+                            })
+                          }
+                        >
+                          <option value="">Без группы</option>
+                          {r.ingredientGroups.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.title}
+                            </option>
+                          ))}
+                        </select>
+                        <div className="row ingredient-pool-actions">
+                          <ProductPoolTools
+                            withText
+                            library={library}
+                            blocked={blocked}
+                            label={`Ингредиент ${index + 1}`}
+                            value={i.name}
+                            onPick={(p) => pickIngredientProduct(i.id, p)}
+                          />
+                        </div>
+                        <div className="row">
+                          <button
+                            className="icon-button"
+                            disabled={index === 0}
+                            aria-label="Ингредиент выше"
+                            onClick={() => move("ingredients", index, -1)}
+                          >
+                            <ChevronUp size={16} />
+                          </button>
+                          <button
+                            className="icon-button"
+                            disabled={index === r.ingredients.length - 1}
+                            aria-label="Ингредиент ниже"
+                            onClick={() => move("ingredients", index, 1)}
+                          >
+                            <ChevronDown size={16} />
+                          </button>
+                          <button
+                            className="icon-button danger"
+                            aria-label={`Удалить ингредиент ${index + 1}`}
+                            onClick={() => {
+                              patch((x) => {
+                                x.ingredients.splice(index, 1);
+                              });
+                              const nextId =
+                                r.ingredients[index + 1]?.id ??
+                                r.ingredients[index - 1]?.id;
+                              setActiveIngredient(nextId);
+                              requestAnimationFrame(() => {
+                                if (nextId)
+                                  document
+                                    .getElementById(
+                                      `ingredient-toggle-${nextId}`,
+                                    )
+                                    ?.focus();
+                                else ingredientAdd.current?.focus();
+                              });
+                            }}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </div>
+                    </details>
+                  </div>
+                )}
               </div>
             ))}
           </section>

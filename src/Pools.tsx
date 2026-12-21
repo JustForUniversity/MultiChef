@@ -259,6 +259,63 @@ function PoolDialog({
   );
 }
 
+type ProductChoiceProps = PoolProps & {
+  label: string;
+  value: string;
+  onPick: (p: PoolProduct) => void;
+};
+export function ProductPoolTools({
+  library,
+  blocked,
+  label,
+  value,
+  onPick,
+  withText = false,
+}: ProductChoiceProps & { withText?: boolean }) {
+  const [dialog, setDialog] = useState<"browse" | "add">();
+  const items = poolItems(library, "product");
+  return (
+    <>
+      <button
+        type="button"
+        className={withText ? "secondary" : "icon-button"}
+        title="Весь пул продуктов"
+        aria-label={`Весь пул продуктов: ${label}`}
+        onClick={() => setDialog("browse")}
+      >
+        <List size={18} />
+        {withText && "Выбрать из пула"}
+      </button>
+      <button
+        type="button"
+        className={withText ? "secondary" : "icon-button"}
+        title="Добавить название в пул"
+        aria-label={`Добавить в пул продуктов: ${label}`}
+        disabled={
+          !value.trim() ||
+          items.some((p) => normalize(p.name) === normalize(value))
+        }
+        onClick={() => setDialog("add")}
+      >
+        <Plus size={18} />
+        {withText && "Добавить в пул"}
+      </button>
+      {dialog &&
+        createPortal(
+          <PoolDialog
+            library={library}
+            blocked={blocked}
+            kind="product"
+            initialName={dialog === "add" ? value : ""}
+            onPick={(p) => onPick(p as PoolProduct)}
+            onClose={() => setDialog(undefined)}
+          />,
+          document.body,
+        )}
+    </>
+  );
+}
+
 export function ProductField({
   library,
   blocked,
@@ -266,17 +323,17 @@ export function ProductField({
   value,
   onChange,
   onPick,
-}: PoolProps & {
-  label: string;
-  value: string;
+  showTools = true,
+  autoFocus = false,
+}: ProductChoiceProps & {
   onChange: (v: string) => void;
-  onPick: (p: PoolProduct) => void;
+  showTools?: boolean;
+  autoFocus?: boolean;
 }) {
   const id = useId(),
     listId = `${id}-list`;
   const [focused, setFocused] = useState(false),
     [index, setIndex] = useState(-1);
-  const [dialog, setDialog] = useState<"browse" | "add">();
   const items = available({ library, blocked }, "product");
   const matches = items
     .filter(
@@ -295,6 +352,7 @@ export function ProductField({
     <div className="pool-field">
       <div className="pool-input-row">
         <input
+          autoFocus={autoFocus}
           role="combobox"
           aria-label={label}
           aria-expanded={open}
@@ -344,28 +402,15 @@ export function ProductField({
             }
           }}
         />
-        <button
-          type="button"
-          className="icon-button"
-          title="Весь пул продуктов"
-          aria-label={`Весь пул продуктов: ${label}`}
-          onClick={() => setDialog("browse")}
-        >
-          <List size={18} />
-        </button>
-        <button
-          type="button"
-          className="icon-button"
-          title="Добавить название в пул"
-          aria-label={`Добавить в пул продуктов: ${label}`}
-          disabled={
-            !value.trim() ||
-            items.some((p) => normalize(p.name) === normalize(value))
-          }
-          onClick={() => setDialog("add")}
-        >
-          <Plus size={18} />
-        </button>
+        {showTools && (
+          <ProductPoolTools
+            library={library}
+            blocked={blocked}
+            label={label}
+            value={value}
+            onPick={pick}
+          />
+        )}
       </div>
       {open && (
         <div
@@ -392,18 +437,6 @@ export function ProductField({
           ))}
         </div>
       )}
-      {dialog &&
-        createPortal(
-          <PoolDialog
-            library={library}
-            blocked={blocked}
-            kind="product"
-            initialName={dialog === "add" ? value : ""}
-            onPick={pick}
-            onClose={() => setDialog(undefined)}
-          />,
-          document.body,
-        )}
     </div>
   );
 }

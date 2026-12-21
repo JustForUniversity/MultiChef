@@ -70,6 +70,7 @@ import { download, duration, Field, Modal } from "./ui";
 import { useLocalPreference } from "./preferences";
 import { bulkShopping } from "./shopping";
 import { RecipeSection, RecipeGroups, RecipeDetails } from "./RecipeSection";
+import { IngredientRow } from "./IngredientRow";
 import { CatalogPanel, ProductField, blockedPoolIds } from "./Pools";
 import { defaultUnitText, unitFor, withDefaultUnit } from "./catalog";
 type View =
@@ -1386,22 +1387,7 @@ function RecipeView({
               groups={r.ingredientGroups}
               preferenceKey={`multichef-recipe:${r.id}:ingredients`}
             >
-              {(i) => (
-                <div className="ingredient-row">
-                  <div>
-                    <strong>{i.name}</strong>
-                    {i.detail && <small>{i.detail}</small>}
-                  </div>
-                  <span>{quantityText(i.quantity)}</span>
-                  <button
-                    className="add-circle"
-                    aria-label={`В покупки: ${i.name}`}
-                    onClick={() => onAdd([i])}
-                  >
-                    <Plus size={17} />
-                  </button>
-                </div>
-              )}
+              {(i) => <IngredientRow ingredient={i} onAdd={() => onAdd([i])} />}
             </RecipeGroups>
           </RecipeSection>
         )}
