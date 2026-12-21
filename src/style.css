@@ -865,7 +865,7 @@ details[open] > summary {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  padding: 2px 0;
+  padding: 0;
   border-bottom: 1px solid #eceee3;
   font-size: 13px;
 }
@@ -878,7 +878,7 @@ details[open] > summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: 32px;
   list-style: none;
 }
 .ingredient-copy > summary {
@@ -914,7 +914,7 @@ details[open] > summary {
   color: #637451;
 }
 .ingredient-note {
-  margin: 0 0 8px;
+  margin: 0 0 4px;
   color: var(--muted);
   font-size: 12px;
   white-space: pre-wrap;
@@ -923,9 +923,9 @@ details[open] > summary {
 .add-circle {
   background: transparent;
   color: #597447;
-  width: 44px;
-  height: 44px;
-  flex: 0 0 44px;
+  width: 40px;
+  height: 32px;
+  flex: 0 0 40px;
   position: relative;
   display: flex;
   align-items: center;
@@ -935,7 +935,7 @@ details[open] > summary {
 .add-circle::before {
   content: "";
   position: absolute;
-  inset: 8px;
+  inset: 4px 8px;
   border-radius: 50%;
   background: #eff3e6;
 }
@@ -2432,8 +2432,8 @@ details[open] > summary {
   align-items: center;
   gap: 7px;
   width: 100%;
-  min-height: 44px;
-  padding: 6px 0;
+  min-height: 32px;
+  padding: 2px 0;
   background: transparent;
   color: inherit;
   text-align: left;
@@ -2461,7 +2461,7 @@ details[open] > summary {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   gap: 8px;
-  padding: 4px 0 10px;
+  padding: 2px 0 4px;
 }
 .ingredient-edit-body input,
 .ingredient-edit-body select {
@@ -2501,7 +2501,7 @@ details[open] > summary {
   margin-top: 2px;
 }
 .ingredients-panel .recipe-group {
-  margin-top: 6px;
+  margin-top: 2px;
   padding-top: 0;
 }
 .ingredients-panel .recipe-group:first-child {
@@ -2510,4 +2510,9 @@ details[open] > summary {
 }
 .ingredients-panel .recipe-group > div:not([hidden]):last-child {
   margin-top: 0;
+}
+
+.ingredients-panel .recipe-group .section-toggle {
+  min-height: 28px;
+  padding: 2px 0;
 }

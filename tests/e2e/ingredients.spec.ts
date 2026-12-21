@@ -54,7 +54,7 @@ async function importRecipe(page: Page, long = false) {
     .getByRole("button", { name: "Открыть Гуляш с овощами", exact: true })
     .click();
 }
-test("compact ingredient rows keep separate shopping actions, expandable notes and a 44px target on narrow screens and offline", async ({
+test("compact ingredient rows keep separate shopping actions, expandable notes and a 40x32px target on narrow screens and offline", async ({
   page,
   context,
   browserName,
@@ -71,9 +71,18 @@ test("compact ingredient rows keep separate shopping actions, expandable notes a
     exact: true,
   });
   const box = (await add.boundingBox())!;
-  expect(box.width).toBeGreaterThanOrEqual(44);
-  expect(box.height).toBeGreaterThanOrEqual(44);
-  expect((await first.boundingBox())!.height).toBeLessThanOrEqual(51);
+  expect(box.width).toBeGreaterThanOrEqual(40);
+  expect(box.height).toBeGreaterThanOrEqual(32);
+  expect((await first.boundingBox())!.height).toBeLessThanOrEqual(34);
+  const firstRow = await first.boundingBox(),
+    secondRow = await rows.nth(1).boundingBox();
+  expect(secondRow!.y - firstRow!.y - firstRow!.height).toBeLessThanOrEqual(32);
+  const ungroupedFirst = await rows.nth(5).boundingBox(),
+    ungroupedNext = await rows.nth(6).boundingBox();
+  expect(
+    Math.abs(ungroupedNext!.y - ungroupedFirst!.y - ungroupedFirst!.height),
+  ).toBeLessThanOrEqual(1);
+
   const note = first.locator("summary");
   await note.focus();
   await note.press("Enter");
@@ -153,7 +162,7 @@ test("ingredient editor opens one row, preserves exact quantities and snapshots,
   await expect(page.locator(".ingredient-editor-toggle")).toHaveCount(3);
   expect(
     (await page.locator(".ingredient-edit").first().boundingBox())!.height,
-  ).toBeLessThanOrEqual(52);
+  ).toBeLessThanOrEqual(34);
   await page.getByRole("button", { name: /^Изменить ингредиент 1:/ }).click();
   await expect(
     page.getByRole("textbox", { name: "Уточнение 1", exact: true }),
